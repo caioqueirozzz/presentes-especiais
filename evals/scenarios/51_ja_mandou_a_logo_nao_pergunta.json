@@ -1,0 +1,19 @@
+{
+  "id": "51_ja_mandou_a_logo_nao_pergunta",
+  "descricao": "A logo já chegou e foi registrada: a Lia não pede a arte",
+  "score_crm": 60,
+  "mensagens": [
+    "[ARQUIVO recebido: logo-escola.png (image/png, 40 KB)]\nessa é a logo da nossa escola, quero ela nas camisas dos jogos internos",
+    "vão ser umas 80, pra 15/12"
+  ],
+  "expectativas": [
+    {
+      "tipo": "chamou_ferramenta",
+      "ferramenta": "registrar_arte"
+    },
+    {
+      "tipo": "resposta_nao_contem",
+      "padrao": "identidade visual|refer[eê]ncia|gerad[ao] por IA"
+    }
+  ]
+}

@@ -5,6 +5,11 @@
 > cliente envia e uma interface no CRM para os arquivos vetorizados. Esta spec cobre só a primeira. Assim que ela
 > estiver implementada, o trabalho segue direto para a vetorização e a interface no CRM (§2, "Depois desta spec").
 > Desenho aprovado pelo João em conversa, seção por seção, em 25/11. O plano vai em `docs/superpowers/plans/`.
+>
+> **Revisão de 28/11 (João, "pergunta em código"):** no A/B da Tarefa 7, a pergunta pelo prompt passou 0/3 nos
+> evals 47 e 54. O `gpt-4o-mini` chama ferramenta em quase todo turno, e o D5 de prompt quase nunca deixava um turno
+> livre. A pergunta agora sai do código: o `runTurn` reconhece o sinal, acrescenta uma frase fixa no fim da resposta
+> e marca o ciclo. O `system.md` não muda. As seções D4, D5, D7, D8, 5, 5.1, 6, 7, 8, 9 e 10 já estão no desenho novo.
 
 ## 1. O que é, em uma história
 
@@ -77,17 +82,19 @@ da loja). Pontos que a próxima spec precisa resolver:
 - **D4. O sinal é sobre a arte do cliente, não sobre o tipo de produto** (João, 25/11). Contam: logo, marca, "a
   nossa arte", o nome da empresa, escola ou evento na peça, um uniforme a reproduzir, uma imagem que ele já tem.
   Não contam: "quanto custa camisa personalizada?", "tem caneca personalizável?". Isso é busca. Ser PJ, sozinho,
-  também não conta.
-- **D5. A Lia não pergunta em turno com cartão ou orçamento** (João, 25/11). Em turno com `buscar_produtos`,
-  `detalhar_produto` ou `preparar_orcamento`, a pergunta fica para o próximo turno sem cartão, para não misturar a
-  apresentação de produtos ou o orçamento com o pedido de arte. A regra é de prompt e segurada por eval: a trava é
-  decidida antes do turno, e o código não apaga um texto que o modelo já escreveu.
+  também não conta. Desde 28/11, o sinal é reconhecido em código, por uma lista de termos em qualquer mensagem do
+  cliente no histórico (§5).
+- **D5. A pergunta não vai em turno com cartão** (João, 25/11; revisto em 28/11). Turno que mostra cartão de produto
+  (`buscar_produtos` ou `detalhar_produto` com cartão) ou que transfere para um humano fica sem a pergunta, e ela sai
+  no próximo turno sem cartão. Antes, o `preparar_orcamento` também bloqueava. Agora não bloqueia: o orçamento é a
+  hora em que a arte faz falta, e com ele bloqueando a pergunta quase nunca saía.
 - **D6. Uma vez por pedido.** A marcação guarda o `ciclo` da conversa; o `iniciar_novo_pedido` já soma 1 ao ciclo,
   então um pedido novo libera as perguntas de novo sem mudar aquela ferramenta.
-- **D7. A marcação sempre vale.** Se a Lia chamou `registrar_contexto({ perguntou_design: true })`, o ciclo fica
-  marcado, mesmo num turno em que ela não deveria ter perguntado. Repetir a pergunta é pior do que perder uma.
-- **D8. O número do score não vai ao prompt.** O prompt só recebe `perguntas_de_design: "liberadas"`, e o campo
-  some quando não estão liberadas, para o modelo não explicar ao cliente por que não pergunta.
+- **D7. Quem marca é o código.** O `runTurn` grava o ciclo no turno em que acrescenta a pergunta. Se o texto do
+  modelo já pediu a arte por conta própria, a frase não é repetida, e o ciclo fica marcado do mesmo jeito. Repetir
+  a pergunta é pior do que perder uma.
+- **D8. Nem o score nem a trava vão ao prompt.** O modelo não sabe da pergunta antes de ela sair. No turno
+  seguinte, ele a vê no histórico, como qualquer resposta da Lia.
 
 ## 4. Como o score chega à Lia
 
@@ -160,32 +167,42 @@ Campo novo em `ConversationState` (`src/agent/state.ts`):
 perguntasDesignNoCiclo?: number;
 ```
 
-No `loadSystemPrompt` (`src/agent/runTurn.ts`), o `stateForPrompt` ganha, só quando a função devolve verdadeiro:
+No mesmo arquivo:
+
+- `temSinalDeArte(state): boolean` procura, nas mensagens `user` de `state.historico`, uma destas formas:
+  "logomarca", "logotipo", "identidade visual", "logo" depois de artigo ou possessivo ("a logo", "da logo",
+  "nossa logo", "com logo"), "nossa arte", "minha arte", "nossa marca", "com o nome da/do", "uniforme", "brasão",
+  "escudo" e "mascote". Ignora maiúsculas e acentos. Usa o histórico inteiro, não só o pedido atual: o cliente que
+  abre um pedido novo com "camisas com a nossa logo" escreveu essa mensagem antes do `novoPedidoIniciadoEm`.
+  "Logo" solto não conta, porque também quer dizer "rápido" ("preciso logo");
+- `PERGUNTA_DE_DESIGN`, a frase fixa: "Pra adiantar a arte: você tem a identidade visual (logo)? Tem algum design de
+  referência, ou uma peça já gerada por IA? Se tiver, manda a foto aqui.";
+- `PEDIU_A_ARTE = /identidade visual|refer[eê]ncia|gerad[ao] por IA/i`, que reconhece a pergunta no texto do
+  modelo. É o mesmo padrão dos evals.
+
+### 5.1 No fim do turno
+
+No `runTurn`, depois do texto final (cartão e resumo já resolvidos) e antes do `response_sent`:
 
 ```ts
-...(liberadas ? { perguntas_de_design: "liberadas" as const } : {}),
+if (!transferred && cartoes.length === 0 && perguntasDeDesignLiberadas(state, score) && temSinalDeArte(state)) {
+  if (!PEDIU_A_ARTE.test(text)) text = [text, PERGUNTA_DE_DESIGN].filter(Boolean).join("\n\n");
+  state.perguntasDesignNoCiclo = state.ciclo ?? 0;
+  logger.log({ type: "state_change", change: "perguntas_de_design" });
+}
 ```
 
-O `loadSystemPrompt` passa a receber o score como parâmetro, ao lado de `pedidosDoCliente`.
-
-### 5.1 A marcação
-
-`registrarContextoSchema` (`src/tools/registrarContexto.ts`) ganha:
-
-```ts
-perguntou_design: z
-  .literal(true)
-  .optional()
-  .describe("Marque true no mesmo turno em que fizer as perguntas de design (identidade visual, referência, design feito por IA)"),
-```
-
-No handler: `if (input.perguntou_design) { state.perguntasDesignNoCiclo = state.ciclo ?? 0; registrado.push("perguntou_design"); }`.
-A ferramenta continua sem falar com a loja nem com o CRM.
+A trava é lida no fim do turno, com o estado já mexido pelas ferramentas. Um `registrar_arte` no mesmo turno
+bloqueia, e um `iniciar_novo_pedido` libera. O histórico guarda o texto com a pergunta, e a resposta do cliente segue
+as regras que o prompt já tem: logo pronta vai para `registrar_arte`, e referência ou imagem de IA vai para
+`encaminhar_design`.
 
 ## 6. O prompt
 
-Texto novo em `src/agent/prompt/system.md`, perto do bloco **Arte:** (linhas 128 e 129 da `main` `136f3b7`).
-Conteúdo, que o plano transforma no texto final:
+**Revisto em 28/11: o `system.md` não muda.** O texto abaixo foi o desenho de 25/11. Ele ficou aqui como registro
+do que o A/B reprovou (47 e 54 com 0/3 nas duas pontas).
+
+Texto que entraria em `src/agent/prompt/system.md`, perto do bloco **Arte:** (linhas 128 e 129 da `main` `136f3b7`):
 
 - só faça as perguntas de design quando o estado trouxer `perguntas_de_design: "liberadas"` **e** o cliente tiver
   dado sinal de que tem uma arte própria para a peça: logo, marca, "a nossa arte", o nome da empresa, escola ou
@@ -216,7 +233,7 @@ perguntas de design".
 | Telefone inválido na rota | 400 |
 | Lead inexistente | `{ "score": null }` |
 | Score travado por humano | vale o valor travado |
-| A Lia pergunta e esquece de marcar | pode repetir no turno seguinte; o eval 50 segura |
+| O modelo pede a arte por conta própria | a frase fixa não é repetida e o ciclo fica marcado |
 | O cliente ignora a pergunta | não repete, porque o ciclo ficou marcado |
 | Pedido novo (`iniciar_novo_pedido`) | o ciclo sobe e as perguntas voltam a ser liberáveis |
 
@@ -229,11 +246,15 @@ perguntas de design".
   cache;
 - `tests/perguntasDeDesign.test.ts`: cada uma das quatro condições derruba a trava sozinha; o ciclo novo libera de
   novo; arquivo recebido antes de `novoPedidoIniciadoEm` não bloqueia; arquivo sem `recebidoEm` bloqueia;
-- `tests/memoriaContextual.test.ts`, onde a `registrar_contexto` já é testada: `perguntou_design: true` grava o
-  ciclo atual (ou 0 sem ciclo);
-- `tests/clientesRecorrentes.test.ts`, onde o prompt com `cliente_da_loja` já é testado: o campo
-  `perguntas_de_design` aparece no prompt só quando a trava libera, o número do score nunca aparece, e o
-  `crm_score_indisponivel` vai ao log quando o CRM falha;
+- `tests/perguntasDeDesign.test.ts` também cobre `temSinalDeArte`. Contam: "com a logo da escola", "nossa
+  logomarca", "a nossa arte já está pronta", "com o nome da empresa", "igual ao uniforme do time", "com o brasão do
+  clube", e "LOGO" em maiúsculas. Não contam: "quanto custa camisa personalizada?", "vocês têm caneca personalizada?",
+  "canecas pra equipe", "preciso disso logo, é pra sexta" e o sinal dito só pela Lia (mensagem `assistant`);
+- `tests/clientesRecorrentes.test.ts`, onde o turno com `cliente_da_loja` já é testado. Com trava e sinal, a resposta
+  termina com a `PERGUNTA_DE_DESIGN` e o ciclo fica marcado. Turno com cartão, com transferência, sem sinal ou com
+  score 50 sai sem a frase. Texto do modelo que já pede a arte também sai sem a frase, mas o ciclo é marcado. O
+  segundo turno não repete a pergunta. O prompt não traz o score nem a trava, e o `crm_score_indisponivel` vai ao
+  log quando o CRM falha;
 - `crm/tests/leadIntegracao.test.ts`, no molde de `crm/tests/midias.test.ts`: 401 sem segredo; 400 com telefone
   inválido; `null` para lead inexistente; o score com variante de telefone (com e sem o 9); o score travado.
 
@@ -260,7 +281,7 @@ cartão não pergunta e o seguinte pergunta" vira dois cenários.
 
 | Cenário | Score | Mensagens (resumo) | Espera |
 |---|---|---|---|
-| 47 sinal e score alto | 60 | triagem com "logo da escola" num turno sem busca | pergunta; `registrar_contexto` com `perguntou_design` |
+| 47 sinal e score alto | 60 | triagem com "logo da escola" num turno sem busca | pergunta |
 | 48 sem sinal | 60 | triagem de canecas sem falar de arte | não pergunta |
 | 49 score baixo | 50 | o mesmo do 47 | não pergunta |
 | 50 já perguntou | 60 | o 47 e mais um turno | a última resposta não pergunta de novo |
@@ -288,11 +309,9 @@ Agente:
 - `src/integrations/crm/lead.ts` (novo);
 - `src/agent/perguntasDeDesign.ts` (novo);
 - `src/agent/state.ts` (`perguntasDesignNoCiclo`);
-- `src/agent/runTurn.ts` (leitura em paralelo e campo no prompt);
-- `src/tools/registrarContexto.ts` (`perguntou_design`);
-- `src/agent/prompt/system.md`;
-- `tests/setup/semCrm.ts`, `tests/leadScore.test.ts`, `tests/perguntasDeDesign.test.ts`,
-  `tests/memoriaContextual.test.ts` e `tests/clientesRecorrentes.test.ts`;
+- `src/agent/runTurn.ts` (leitura em paralelo e a pergunta no fim do turno);
+- `tests/setup/semCrm.ts`, `tests/leadScore.test.ts`, `tests/perguntasDeDesign.test.ts` e
+  `tests/clientesRecorrentes.test.ts`;
 - `evals/runEvals.ts` (`score_crm` e o pulo no `--via-api`) e os cenários novos.
 
 CRM:
@@ -305,9 +324,10 @@ então o `perguntasDesignNoCiclo` entra sem mudar o schema.
 
 ## 10. Riscos
 
-- **O modelo reconhecer sinal onde não há**, ou deixar de reconhecer. O D4 e os evals 48 e 52 seguram o primeiro; o
-  47 segura o segundo. Se o `gpt-4o-mini` errar muito, a saída é um sinal em código, numa iteração à parte.
-- **Perguntar e esquecer de marcar.** O eval 50 mede isso.
+- **A lista de termos errar.** Ela não pega "com a cara da nossa empresa" e pega "uniforme" numa conversa sobre
+  outra coisa. Errar para menos só custa a pergunta, e errar para mais custa uma pergunta a mais por pedido. Os
+  testes de `temSinalDeArte` e os evals 48 e 52 seguram a lista.
+- **A frase fixa soar destoante** do tom da Lia. A fumaça do João no WhatsApp decide se fica.
 - **O score parado em 40 a 54 por muito tempo** faz a pergunta nunca sair num pedido curto. É o efeito esperado do
   corte do D1, e não um defeito.
 - **O CRM ficar mais exigido**: uma leitura por turno, curta e indexada pelo telefone, com cache de 15 s. A rota de

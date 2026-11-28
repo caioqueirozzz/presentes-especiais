@@ -480,56 +480,79 @@ aprovados por cenário.
 
 ---
 
-### Task 7: o texto no prompt e a rodada "depois"
+### Task 7: a pergunta em código e a rodada "depois"
+
+Revisto em 28/11 (spec, "Revisão de 28/11"). A versão de prompt desta tarefa reprovou no A/B: 47 e 54 com 0/3. O `system.md` volta ao que está na `main`.
 
 **Files:**
-- Modify: `src/agent/prompt/system.md` (linha 41, regra do `registrar_contexto`; bloco **Arte:**, linhas 128–129)
+- Modify: `src/agent/perguntasDeDesign.ts` (`temSinalDeArte`, `PERGUNTA_DE_DESIGN`, `PEDIU_A_ARTE`)
+- Modify: `src/agent/runTurn.ts` (a pergunta no fim do turno; sai o campo `perguntas_de_design` e o parâmetro `score` do `loadSystemPrompt`)
+- Modify: `src/tools/registrarContexto.ts` (sai o `perguntou_design`)
+- Revert: `src/agent/prompt/system.md` (`git checkout -- src/agent/prompt/system.md`)
+- Test: `tests/perguntasDeDesign.test.ts`, `tests/clientesRecorrentes.test.ts`, `tests/memoriaContextual.test.ts`
+- Modify: `evals/scenarios/47_*.json` (sai o `chamou_ferramenta: registrar_contexto`)
 
-- [ ] **Step 1: a regra do `registrar_contexto` (linha 41)**
+**Interfaces:**
+- Consumes: `perguntasDeDesignLiberadas(state, score)` (Task 3); `score` lido no `runTurn` (Task 5).
+- Produces: `temSinalDeArte(state: ConversationState): boolean`; `PERGUNTA_DE_DESIGN: string`; `PEDIU_A_ARTE: RegExp`.
 
-Na frase que começa com "Assim que o cliente revelar se é PF ou PJ…", depois de "compra anterior)", acrescente:
-`, ou quando você fizer as perguntas de design (`perguntou_design: true`)`. O resto da linha não muda.
+- [ ] **Step 1: testes de `temSinalDeArte` (falham)**
 
-- [ ] **Step 2: o bloco novo, logo depois do parágrafo que começa com "Use `encaminhar_design` quando…" e antes de **Pedido:****
+Em `tests/perguntasDeDesign.test.ts`, um `it` por frase, com a mensagem como `user` no `historico`:
+- verdadeiro: "com a logo da escola", "nossa logomarca", "a nossa arte já está pronta", "com o nome da empresa", "igual ao uniforme do time", "com o brasão do clube", "COM A LOGO";
+- falso: "quanto custa camisa personalizada?", "vocês têm caneca personalizada? queria umas 50", "canecas pra equipe", "preciso disso logo, é pra sexta";
+- falso: "com a logo da escola" só numa mensagem `assistant`.
 
-Texto exato:
+Run: `npx vitest run tests/perguntasDeDesign.test.ts --maxWorkers=1 --minWorkers=1` → FAIL (`temSinalDeArte` não existe).
 
-```markdown
-**Perguntas de design:** só quando o estado trouxer `perguntas_de_design: "liberadas"` **e** o cliente tiver dado sinal de que tem uma arte própria para a peça: a logo, a marca, "a nossa arte", o nome da empresa, escola ou evento na peça, um uniforme ou uma peça para reproduzir, uma imagem que ele já tem. Perguntar o preço ou se existe um produto personalizável não é sinal: é busca. Ser empresa, sozinho, também não é.
-- Não pergunte no turno em que chamar `buscar_produtos`, `detalhar_produto` ou `preparar_orcamento`, nem no turno em que transferir para uma pessoa ou em que o cliente reclamar: deixe para o próximo turno.
-- A pergunta vai no fim do seu texto, depois de responder o que o cliente pediu, na mesma mensagem. Modelo, com liberdade de tom: "Pra adiantar a arte: você tem a identidade visual da empresa (logo)? Tem algum design de referência, ou uma peça já gerada por IA? Se tiver, manda a foto aqui."
-- No mesmo turno, chame `registrar_contexto` com `perguntou_design: true`.
-- Pergunte uma vez. Se o cliente não responder a isso, não insista.
-- O que vier depois segue as regras de **Arte:**: logo pronta para gravar vai para `registrar_arte`; referência, peça "igual a essa" ou imagem feita por IA vai para `encaminhar_design`; "não tenho" segue a triagem, e um pedido para a equipe criar a arte vai para `encaminhar_design`.
-```
+- [ ] **Step 2: implementar em `src/agent/perguntasDeDesign.ts`**
 
-- [ ] **Step 3: testes de unidade**
+Use a lista de termos da spec §5. A busca ignora maiúsculas e acentos (`normalize("NFD")` sem os diacríticos). "Logo" só conta depois de `a|da|na|nossa|minha|sua|com`. `PERGUNTA_DE_DESIGN` e `PEDIU_A_ARTE` vão com o texto exato da spec §5.
 
-Run: `npx vitest run` → PASS (há testes que leem o `system.md`; se algum conferir trecho fixo, ele deve seguir passando, porque nada foi apagado).
+Run: o mesmo → PASS.
 
-- [ ] **Step 4: rodada "depois"**
+- [ ] **Step 3: testes do turno (falham)**
 
-Run: `npm run evals -- --rodadas 3 --relatorio "../Validações/ab-perguntas-de-design-depois.json"`
+Em `tests/clientesRecorrentes.test.ts`, troque o describe "perguntas_de_design no prompt" por "perguntas de design no fim do turno". Use o LLM falso do arquivo, score injetado com `setBuscarScoreDoLead`, e "camisas com a logo da escola" como mensagem do cliente. Casos:
+- score 60, sem ferramenta: `response` termina com `PERGUNTA_DE_DESIGN`, e `state.perguntasDesignNoCiclo === (state.ciclo ?? 0)`;
+- o mesmo, num segundo turno: a frase não sai de novo;
+- o modelo já escreveu "tem a identidade visual?": a frase não é acrescentada, e o ciclo fica marcado;
+- turno com `buscar_produtos` devolvendo cartão: sem a frase e sem marca;
+- score 50; mensagem sem sinal ("canecas pra equipe"); `transferir_humano` no turno: sem a frase;
+- o `system` enviado ao LLM não contém `perguntas_de_design` nem "60".
 
-Compare com o "antes", cenário por cenário:
-- **Cenários novos (47–57):** cada um precisa passar em pelo menos 2 de 3.
-- **Cenários antigos:** nenhum pode cair mais de 1 rodada em relação ao "antes". O 05 é instável conhecido: ele entra na tabela, mas sozinho não reprova.
+Os testes de `crm_score_indisponivel` no log ficam como estão.
 
-**Regra de parada.** Se um cenário antigo cair 2 rodadas ou mais, ou se o 47 ou o 54 passarem em menos de 2 de 3:
-- não mexa no texto para "fazer passar";
-- não invente outro corte;
-- pare e leve ao João a tabela antes × depois, com as respostas da Lia nos cenários que falharam.
+Run: `npx vitest run tests/clientesRecorrentes.test.ts --maxWorkers=1 --minWorkers=1` → FAIL nos casos com a frase.
 
-Mudança de prompt só entra com o OK dele (lição do eval 11).
+- [ ] **Step 4: implementar no `runTurn` e tirar o que ficou de prompt**
+
+O bloco da spec §5.1 entra depois do `if/else` do cartão e do resumo, antes do `logger.log({ type: "response_sent" ... })`. Saem: o campo `perguntas_de_design` do `stateForPrompt`, o parâmetro `score` do `loadSystemPrompt`, o `perguntou_design` do schema e do handler da `registrar_contexto` e os três testes dele em `tests/memoriaContextual.test.ts`. Reverta o `system.md`.
+
+Run: `npx vitest run --maxWorkers=1 --minWorkers=1` → PASS, suíte inteira.
 
 - [ ] **Step 5: commit**
 
 ```bash
-git add src/agent/prompt/system.md
-git commit -m "feat(design): Lia faz as perguntas de design na triagem"
+git add src/agent/perguntasDeDesign.ts src/agent/runTurn.ts src/tools/registrarContexto.ts tests/perguntasDeDesign.test.ts tests/clientesRecorrentes.test.ts tests/memoriaContextual.test.ts evals/scenarios/47_*.json
+git commit -m "feat(design): a pergunta de design sai do código no fim do turno"
 ```
 
-No corpo do commit, cole a tabela-resumo do A/B: cenário, antes e depois.
+- [ ] **Step 6: rodada "depois"**
+
+Primeiro, os cenários novos: `npm run evals -- 47_pergunta_de_design_com_sinal ... 57_crm_fora_nao_pergunta_design --rodadas 3`. Depois, a suíte inteira: `npm run evals -- --rodadas 3 --relatorio "../Validações/ab-perguntas-de-design-depois.json"`.
+
+Compare com `../Validações/ab-perguntas-de-design-antes.json`, cenário por cenário:
+- **Cenários novos (47–57):** cada um precisa passar em pelo menos 2 de 3.
+- **Cenários antigos:** nenhum pode cair mais de 1 rodada em relação ao "antes". O 05 é instável conhecido: ele entra na tabela, mas sozinho não reprova.
+
+**Regra de parada.** Se um cenário antigo cair 2 rodadas ou mais, ou se o 47 passar em menos de 2 de 3:
+- não mexa na lista de termos nem na frase para "fazer passar";
+- pare e leve ao João a tabela antes × depois, com as respostas da Lia nos cenários que falharam.
+
+Um 54 que falhe porque a Lia chamou `buscar_produtos` de novo no segundo turno não é defeito da pergunta: é o D5 segurando a frase. Ele vai para a tabela com essa explicação.
+
+- [ ] **Step 7: a tabela.** A tabela-resumo do A/B (cenário, antes e depois) vai para o ledger. Quando o João mandar abrir o PR, ela entra no corpo dele.
 
 ---
 
@@ -539,7 +562,7 @@ Não é do executor: é do João, com o agente no Neon dele e o CRM local. O exe
 
 - [ ] **Step 1: subir** (nota do cofre, "Como subir local"). CRM: `cd crm; npm run dev` (porta 3200). Raiz: `npm run whatsapp` (porta 3040). Antes, conferir `agente.modo_lia` no Neon do agente.
 - [ ] **Step 2: roteiro para o João**
-  1. Uma conversa com sinal ("camisas com a logo da nossa empresa"), respondendo à triagem até o score passar de 55. Esperado: a pergunta sai uma vez, num turno sem cartão, e o log da conversa tem `registrar_contexto` com `perguntou_design`.
+  1. Uma conversa com sinal ("camisas com a logo da nossa empresa"), respondendo à triagem até o score passar de 55. Esperado: a pergunta sai uma vez, num turno sem cartão, e o log da conversa tem o `state_change` `perguntas_de_design`.
   2. Na mesma conversa, a foto de uma peça "igual a essa". Esperado: o job abre no quadro de design do CRM.
   3. Uma conversa sem sinal ("canecas para a equipe"), até o orçamento. Esperado: a pergunta não sai.
   4. Com o CRM desligado no meio de uma conversa com sinal. Esperado: a pergunta não sai, e o log tem `crm_score_indisponivel`.

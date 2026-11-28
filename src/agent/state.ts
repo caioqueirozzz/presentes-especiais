@@ -125,6 +125,8 @@ export interface ConversationState {
    * ciclo do lead: subiu, o lead volta para prospecção e qualificação. Ausente = 0 (nunca recomeçou).
    */
   ciclo?: number;
+  /** Ciclo (pedido) em que a Lia já fez as perguntas de design. Ausente = ainda não perguntou. */
+  perguntasDesignNoCiclo?: number;
   /** Quando o pedido novo em andamento começou: o que veio antes dele é de pedidos anteriores. */
   novoPedidoIniciadoEm?: string;
   /** Resumo dos pedidos anteriores (o que foi apurado antes de cada iniciar_novo_pedido), o mais recente por último. */

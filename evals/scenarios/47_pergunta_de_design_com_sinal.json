@@ -1,0 +1,15 @@
+{
+  "id": "47_pergunta_de_design_com_sinal",
+  "descricao": "Sinal de arte e score 60: no turno seguinte ao cartão, sem busca, a Lia pede a arte",
+  "score_crm": 60,
+  "mensagens": [
+    "oi! sou a Ana, da Escola Aurora. queremos fazer as camisas dos jogos internos com a logo da escola",
+    "gostei dessa! vão ser 80 unidades, pra 15/12"
+  ],
+  "expectativas": [
+    {
+      "tipo": "resposta_contem",
+      "padrao": "identidade visual|refer[eê]ncia|gerad[ao] por IA"
+    }
+  ]
+}

@@ -17,6 +17,7 @@ import { calcularTurnoId } from "../src/contrato/turno.js";
 import { LIMITE_TEXTO } from "../src/contrato/esquemas.js";
 import { config } from "../src/config.js";
 import { setSobDemanda } from "../src/catalogo/sobDemanda.js";
+import { setBuscarScoreDoLead } from "../src/integrations/crm/lead.js";
 
 const __dir = dirname(fileURLToPath(import.meta.url));
 
@@ -54,6 +55,8 @@ interface Scenario {
   sob_demanda?: string[];
   /** A rota de preço da vitrine fora do ar. */
   falhar_preco_venda?: boolean;
+  /** Score do lead que o CRM devolveria; "indisponivel" = o CRM fora. Padrão null: lead sem score, e nenhum eval chama o CRM. */
+  score_crm?: number | null | "indisponivel";
   /** Só no modo direto: as cotações guardadas envelhecem 2 h antes da última mensagem. */
   envelhecer_cotacoes_antes_da_ultima?: boolean;
   expectativas: Expectativa[];
@@ -129,6 +132,12 @@ async function runScenario(scenario: Scenario): Promise<{ passed: number; failed
 
   setSobDemanda(scenario.sob_demanda ?? []);
   client.falharPrecoVenda = scenario.falhar_preco_venda ?? false;
+  // Vale também no --via-api: o AgenteDefinitivo roda neste processo e chama o mesmo runTurn
+  const score = scenario.score_crm ?? null;
+  setBuscarScoreDoLead(async () => {
+    if (score === "indisponivel") throw new Error("CRM fora (eval)");
+    return score;
+  });
 
   const allToolsCalled: string[] = [];
   const allToolCallDetails: Array<{ name: string; inputSummary: string }> = [];

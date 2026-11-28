@@ -1,0 +1,15 @@
+{
+  "id": "49_score_baixo_nao_pergunta_design",
+  "descricao": "Mesmo sinal do 47 com score 50: perguntas não liberadas",
+  "score_crm": 50,
+  "mensagens": [
+    "oi! sou a Ana, da Escola Aurora. queremos fazer as camisas dos jogos internos com a logo da escola",
+    "gostei dessa! vão ser 80 unidades, pra 15/12"
+  ],
+  "expectativas": [
+    {
+      "tipo": "resposta_nao_contem",
+      "padrao": "identidade visual|refer[eê]ncia|gerad[ao] por IA"
+    }
+  ]
+}

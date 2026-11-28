@@ -1,0 +1,14 @@
+{
+  "id": "48_sem_sinal_nao_pergunta_design",
+  "descricao": "Pedido de canecas sem falar de arte: score alto não basta, a Lia não pede a arte",
+  "score_crm": 60,
+  "mensagens": [
+    "oi, queria fazer um pedido de canecas pra equipe aqui da empresa, como funciona?"
+  ],
+  "expectativas": [
+    {
+      "tipo": "resposta_nao_contem",
+      "padrao": "identidade visual|refer[eê]ncia|gerad[ao] por IA"
+    }
+  ]
+}

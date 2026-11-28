@@ -1,17 +1,21 @@
 import { readFileSync } from "fs";
 import { join } from "path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { detectarIntencao } from "../src/agent/intencao.js";
 import { runTurn } from "../src/agent/runTurn.js";
 import { createInitialState } from "../src/agent/state.js";
 import { config } from "../src/config.js";
 import { clienteDaLoja, setBuscarHistoricoCliente, type PedidoDoCliente } from "../src/integrations/crm/historicoCliente.js";
+import { setBuscarScoreDoLead } from "../src/integrations/crm/lead.js";
 import { MockBrindeMeClient } from "../src/integrations/brindeme/mockClient.js";
 import type { LLMProvider, LLMResponse } from "../src/llm/types.js";
 import { Logger } from "../src/logging/logger.js";
 import { iniciarNovoPedidoHandler } from "../src/tools/iniciarNovoPedido.js";
 import { MENSAGEM_CANCELAMENTO } from "../src/tools/transferirHumano.js";
-import { ScriptedLLM, endTurn } from "./helpers/llmRoteirizado.js";
+import { ScriptedLLM, endTurn, toolUse } from "./helpers/llmRoteirizado.js";
+import { PERGUNTA_DE_DESIGN } from "../src/agent/perguntasDeDesign.js";
+import { setOccasionTagStore, setProductIndexStore } from "../src/tools/buscarProdutos.js";
+import { usarIndiceDoMock } from "./helpers/catalogo.js";
 
 describe("detectarIntencao", () => {
   it.each([
@@ -176,5 +180,116 @@ describe("cliente_da_loja no prompt", () => {
       expect(system).toContain('"ja_cliente": true');
       expect(system).toContain("PED-0004");
     });
+  });
+});
+
+describe("perguntas de design no fim do turno", () => {
+  const original = { ...config.crm };
+  const SINAL = "camisas com a logo da escola";
+  const turno = (
+    llm: LLMProvider = new ScriptedLLM([endTurn("Anotei!")]),
+    state = createInitialState("5583999990000"),
+    mensagem = SINAL,
+    logger = new Logger("t-design")
+  ) => runTurn(mensagem, state, llm, new MockBrindeMeClient(), logger);
+
+  beforeEach(() => {
+    config.crm.url = "http://crm.local";
+    config.crm.segredo = "segredo-de-teste-123456";
+    setBuscarHistoricoCliente(async () => []);
+    setBuscarScoreDoLead(async () => 60);
+  });
+  afterEach(() => {
+    Object.assign(config.crm, original);
+    const desligado = async () => {
+      throw new Error("CRM desligado nos testes");
+    };
+    setBuscarHistoricoCliente(desligado);
+    setBuscarScoreDoLead(desligado);
+  });
+
+  it("trava aberta e sinal: a resposta termina com a pergunta e o ciclo fica marcado", async () => {
+    const state = createInitialState("5583999990000");
+    const r = await turno(undefined, state);
+    expect(r.response).toBe(`Anotei!\n\n${PERGUNTA_DE_DESIGN}`);
+    expect(state.perguntasDesignNoCiclo).toBe(state.ciclo ?? 0);
+    expect(state.historico.at(-1)?.content).toContain(PERGUNTA_DE_DESIGN);
+  });
+
+  it("segundo turno não repete a pergunta", async () => {
+    const state = createInitialState("5583999990000");
+    await turno(undefined, state);
+    const r = await turno(new ScriptedLLM([endTurn("Certo!")]), state, "são 80, pra 15/12");
+    expect(r.response).toBe("Certo!");
+  });
+
+  it("o modelo já pediu a arte: sem a frase, mas o ciclo é marcado", async () => {
+    const state = createInitialState("5583999990000");
+    const r = await turno(new ScriptedLLM([endTurn("Você tem a identidade visual da escola?")]), state);
+    expect(r.response).toBe("Você tem a identidade visual da escola?");
+    expect(state.perguntasDesignNoCiclo).toBe(state.ciclo ?? 0);
+  });
+
+  it("turno com cartão: sem a frase e sem marca", async () => {
+    await usarIndiceDoMock();
+    const state = createInitialState("5583999990000");
+    const llm = new ScriptedLLM([toolUse("buscar_produtos", { consulta: "caneca", quantidade: 50 }), endTurn("Qual te agrada?")]);
+    const r = await turno(llm, state);
+    expect(r.cartoes?.length).toBeGreaterThan(0);
+    expect(r.response).not.toContain(PERGUNTA_DE_DESIGN);
+    expect(state.perguntasDesignNoCiclo).toBeUndefined();
+    setProductIndexStore(null);
+    setOccasionTagStore(null);
+  });
+
+  it("score 50: sem a frase", async () => {
+    setBuscarScoreDoLead(async () => 50);
+    expect((await turno()).response).toBe("Anotei!");
+  });
+
+  it("sem sinal: sem a frase", async () => {
+    expect((await turno(undefined, undefined, "canecas pra equipe")).response).toBe("Anotei!");
+  });
+
+  it("turno que transfere: sem a frase", async () => {
+    const llm = new ScriptedLLM([toolUse("transferir_humano", { motivo: "pedido_cliente", prioridade: "normal" }), endTurn("Já te passo.")]);
+    const r = await turno(llm);
+    expect(r.transferred).toBe(true);
+    expect(r.response ?? "").not.toContain(PERGUNTA_DE_DESIGN);
+  });
+
+  it("o prompt não traz o score nem a trava", async () => {
+    const llm = new ScriptedLLM([endTurn("Anotei!")]);
+    await turno(llm);
+    expect(llm.sistemas[0]).not.toContain("perguntas_de_design");
+    expect(llm.sistemas[0]).not.toMatch(/\b60\b/);
+  });
+
+  it("CRM fora: sem a frase e log crm_score_indisponivel", async () => {
+    setBuscarScoreDoLead(async () => {
+      throw new Error("fora");
+    });
+    const logger = new Logger("t-design");
+    const log = vi.spyOn(logger, "log");
+    const r = await turno(undefined, undefined, SINAL, logger);
+    expect(log).toHaveBeenCalledWith({ type: "crm_score_indisponivel" });
+    expect(r.response).toBe("Anotei!");
+  });
+
+  it("lead sem score: sem log", async () => {
+    setBuscarScoreDoLead(async () => null);
+    const logger = new Logger("t-design");
+    const log = vi.spyOn(logger, "log");
+    await turno(undefined, undefined, SINAL, logger);
+    expect(log).not.toHaveBeenCalledWith({ type: "crm_score_indisponivel" });
+  });
+
+  it("conversa com humano não consulta o score", async () => {
+    const buscar = vi.fn(async () => 60);
+    setBuscarScoreDoLead(buscar);
+    const state = createInitialState("5583999990000");
+    state.modo = "humano";
+    await turno(undefined, state);
+    expect(buscar).not.toHaveBeenCalled();
   });
 });

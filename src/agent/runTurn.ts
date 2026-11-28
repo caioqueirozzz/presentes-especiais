@@ -16,6 +16,8 @@ import {
 import { config } from "../config.js";
 import { detectarIntencao } from "./intencao.js";
 import { clienteDaLoja, historicoDoCliente, type PedidoDoCliente } from "../integrations/crm/historicoCliente.js";
+import { scoreDoLead } from "../integrations/crm/lead.js";
+import { PEDIU_A_ARTE, PERGUNTA_DE_DESIGN, perguntasDeDesignLiberadas, temSinalDeArte } from "./perguntasDeDesign.js";
 import {
   MENSAGEM_CANCELAMENTO,
   MENSAGEM_TRANSFERENCIA,
@@ -206,7 +208,11 @@ export async function runTurn(
     }
   }
 
-  const pedidosDoCliente = await esperarOuCancelar(historicoDoCliente(state.telefone), opcoes.signal);
+  const [pedidosDoCliente, { score, indisponivel }] = await esperarOuCancelar(
+    Promise.all([historicoDoCliente(state.telefone), scoreDoLead(state.telefone)]),
+    opcoes.signal
+  );
+  if (indisponivel) logger.log({ type: "crm_score_indisponivel" });
   const systemPrompt = loadSystemPrompt(state, pedidosDoCliente);
 
   const llmTools = tools.map((t) => ({
@@ -491,6 +497,13 @@ export async function runTurn(
         const limpo = semRepetirCartoes(text);
         if (limpo !== text) logger.log({ type: "state_change", change: "cartao_redigitado_removido" });
         text = limpo;
+      }
+
+      // Fim do turno: a trava vê o estado já mexido pelas ferramentas (registrar_arte bloqueia, pedido novo libera).
+      if (!transferred && cartoes.length === 0 && perguntasDeDesignLiberadas(state, score) && temSinalDeArte(state)) {
+        if (!PEDIU_A_ARTE.test(text)) text = [text, PERGUNTA_DE_DESIGN].filter(Boolean).join("\n\n");
+        state.perguntasDesignNoCiclo = state.ciclo ?? 0;
+        logger.log({ type: "state_change", change: "perguntas_de_design" });
       }
 
       logger.log({
