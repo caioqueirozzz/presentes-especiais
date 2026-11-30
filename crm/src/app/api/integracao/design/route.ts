@@ -3,7 +3,7 @@ import { isUuid, jsonError } from "@/lib/access";
 import { one } from "@/lib/db";
 import { abrirOuAnexar } from "@/lib/design";
 import { arquivosDoForm, erroDeDesign } from "@/lib/designHttp";
-import { integrationAuthorized } from "@/lib/integration";
+import { LEAD_DO_TELEFONE, integrationAuthorized } from "@/lib/integration";
 import { phoneVariants } from "@/lib/orders";
 
 /** A ponte (botão do CRM ou ferramenta da Lia) abre ou anexa ao job de design, com as imagens da conversa. */
@@ -21,7 +21,7 @@ export async function POST(request: Request) {
   const requestedBy = texto("requested_by", 64);
   try {
     // A ponte só encaminha conversa que já chegou ao CRM
-    const lead = await one<{ id: string }>("SELECT id FROM leads WHERE phone = ANY($1) ORDER BY created_at LIMIT 1", [phoneVariants(telefone)]);
+    const lead = await one<{ id: string }>(`SELECT id FROM leads WHERE ${LEAD_DO_TELEFONE}`, [phoneVariants(telefone), telefone]);
     if (!lead) return jsonError("Lead não encontrado.", 404);
     const r = await abrirOuAnexar({
       leadId: lead.id,

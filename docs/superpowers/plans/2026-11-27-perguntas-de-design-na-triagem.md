@@ -573,3 +573,43 @@ Não é do executor: é do João, com o agente no Neon dele e o CRM local. O exe
 ## Depois deste plano
 
 Com a fumaça aprovada, o próximo trabalho é a vetorização e a interface no CRM, que ganham spec própria (spec §2, "Depois desta spec").
+
+---
+
+### Task 9: o pedido atual (revisão de 30/11, spec §11)
+
+**Files:** `src/agent/state.ts`, `src/agent/runTurn.ts`, `src/agent/perguntasDeDesign.ts`, `src/tools/iniciarNovoPedido.ts`;
+testes em `tests/pedidoAtual.test.ts`, `tests/runTurnFase4.test.ts`, `tests/pedidoNovoSemFerramenta.test.ts`.
+
+**Interfaces:**
+- Produz: `mensagensDoPedido(state: ConversationState): Mensagem[]` em `src/agent/state.ts`.
+- Muda: `montarJanela(historico, userMessage, avisoDePedido = false)`. O terceiro parâmetro diz se o histórico foi cortado no
+  pedido atual; o aviso `MARCO_DO_PEDIDO_NOVO` vai no começo da primeira mensagem quando nada mais foi cortado pela janela.
+
+- [ ] **Step 1: testes que falham.** `mensagensDoPedido`: sem abertura, tudo; aberto no turno atual, só a mensagem atual;
+  turnos seguintes, a partir da mensagem que abriu. Janela: o turno das 02:40 não leva "80 camisas". Trava: sinal só no
+  pedido anterior não libera. Ferramenta: pedido aberto, Lia respondeu, cliente falou de produto e pede pedido novo de
+  novo, abre o ciclo seguinte; sem nada entre os dois, `ja_em_novo_pedido`.
+- [ ] **Step 2: implementar** os três usos e tirar a cobrança `ANUNCIA_PEDIDO_NOVO` (e os testes dela).
+- [ ] **Step 3: suíte completa** com 1 worker; commit `fix(agente): o pedido atual começa na mensagem que o abriu`.
+- [ ] **Step 4: fumaça** de novo nos casos das 02:40 e 03:09.
+
+---
+
+### Task 10: foto de referência não vira arte (spec §12)
+
+**Files:** `src/tools/registrarArte.ts`, `src/agent/runTurn.ts`; testes em `tests/fotoSemFerramenta.test.ts`.
+
+**Interfaces:**
+- Produz: `pedeReferencia(texto: string): boolean` em `src/tools/registrarArte.ts`; o handler devolve
+  `{ status: "e_referencia", instrucao }` sem mexer em `state.artes`.
+- Muda: em `runTurn`, `TRATAM_O_ARQUIVO` vira mapa ferramenta → status de sucesso; a regra da foto lê uma marca do laço
+  de ferramentas (`arquivoTratado`), não o nome chamado.
+
+- [ ] **Step 1: testes que falham.** `pedeReferencia`: conta "quero igual a essa da foto", "nesse modelo", "parecida com
+  a da foto", "do mesmo modelo"; não conta "é só gravar ela", "tenho a logo sim". Handler: referência → `e_referencia` e
+  `state.artes` vazio. Turno: o modelo chama `registrar_arte` na referência e ignora a recusa duas vezes → `encaminhar_design`
+  forçado e texto do encaminhamento.
+- [ ] **Step 2: implementar** os três itens da §12.
+- [ ] **Step 3: suíte completa** com 1 worker; evals 55, 56, 43 e 42b com 3 rodadas; commit
+  `fix(design): foto de referência não é registrada como arte`.

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { readFileSync } from "fs";
 import { join } from "path";
-import { MAX_RODADAS_DE_FERRAMENTA, montarJanela, runTurn } from "../src/agent/runTurn.js";
+import { MARCO_DO_PEDIDO_NOVO, MAX_RODADAS_DE_FERRAMENTA, montarJanela, runTurn } from "../src/agent/runTurn.js";
 import { createInitialState, type ConversationState, type Mensagem } from "../src/agent/state.js";
 import { MockBrindeMeClient } from "../src/integrations/brindeme/mockClient.js";
 import { Logger } from "../src/logging/logger.js";
@@ -29,6 +29,19 @@ describe("montarJanela (histórico que vai ao modelo)", () => {
   it("descarta mensagem vazia e junta o que sobrou do mesmo lado", () => {
     const historico = [m("user", "oi"), m("assistant", ""), m("user", "e aí?")];
     expect(montarJanela(historico, "e aí?")).toEqual([{ role: "user", content: "oi\n\ne aí?" }]);
+  });
+
+  describe("aviso do pedido atual", () => {
+    it("histórico cortado no pedido: a primeira mensagem leva o aviso", () => {
+      const janela = montarJanela([m("user", "quero fazer um novo pedido")], "quero fazer um novo pedido", true);
+      expect(janela).toEqual([{ role: "user", content: `${MARCO_DO_PEDIDO_NOVO}
+
+quero fazer um novo pedido` }]);
+    });
+
+    it("sem corte no pedido: sem aviso", () => {
+      expect(montarJanela([m("user", "chaveiros")], "chaveiros")).toEqual([{ role: "user", content: "chaveiros" }]);
+    });
   });
 
   it("janela cortada que começa numa resposta ganha a abertura do cliente", () => {

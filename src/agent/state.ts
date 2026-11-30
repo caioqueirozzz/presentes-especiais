@@ -127,6 +127,8 @@ export interface ConversationState {
   ciclo?: number;
   /** Ciclo (pedido) em que a Lia já fez as perguntas de design. Ausente = ainda não perguntou. */
   perguntasDesignNoCiclo?: number;
+  /** Último veredito do modelo sobre o sinal de arte: vale enquanto o ciclo e os candidatos forem os mesmos. */
+  sinalDeArte?: { ciclo: number; candidatos: number; tem: boolean };
   /** Quando o pedido novo em andamento começou: o que veio antes dele é de pedidos anteriores. */
   novoPedidoIniciadoEm?: string;
   /** Resumo dos pedidos anteriores (o que foi apurado antes de cada iniciar_novo_pedido), o mais recente por último. */
@@ -165,6 +167,21 @@ export function createInitialState(telefone: string): ConversationState {
     consultasPedido: 0,
     historico: [],
   };
+}
+
+/**
+ * O pedido atual: as mensagens a partir da que o abriu (spec do design, §11). Janela do modelo, sinal de arte e
+ * "pedido vazio" leem daqui, para não misturar pedidos. O pedido abre durante o turno, depois de a mensagem que pediu
+ * chegar: o corte recua sobre as mensagens do cliente logo antes da primeira gravada depois da abertura.
+ */
+export function mensagensDoPedido(state: ConversationState): Mensagem[] {
+  const inicio = state.novoPedidoIniciadoEm;
+  if (!inicio) return state.historico;
+  const h = state.historico;
+  let corte = h.findIndex((m) => m.timestamp > inicio);
+  if (corte === -1) corte = h.length;
+  while (corte > 0 && h[corte - 1].role === "user") corte--;
+  return h.slice(corte);
 }
 
 export function addMessage(

@@ -1,22 +1,26 @@
 import { z } from "zod";
-import type { ConversationState } from "../agent/state.js";
+import { mensagensDoPedido, type ConversationState } from "../agent/state.js";
 import type { BrindeMeClient } from "../integrations/brindeme/client.js";
 import { arquivosDaUltimaMensagem } from "./registrarArte.js";
-
-export const iniciarNovoPedidoSchema = z.object({
-  o_que_procura: z
-    .string()
-    .max(200)
-    .optional()
-    .describe("O que o cliente disse que quer agora, em poucas palavras (ex.: 'chaveiros para o fim de ano')."),
-});
+// Sem campos: o que o cliente quer está na mensagem que abriu o pedido (o campo trazia o produto do pedido anterior)
+export const iniciarNovoPedidoSchema = z.object({});
 
 export type IniciarNovoPedidoInput = z.infer<typeof iniciarNovoPedidoSchema>;
+
+/** O cliente falou algo no pedido depois da primeira resposta, sem contar o turno atual (o modelo quase nunca registra). */
+function clienteFalouNoPedido(state: ConversationState): boolean {
+  const doPedido = mensagensDoPedido(state);
+  let fim = doPedido.length;
+  while (fim > 0 && doPedido[fim - 1].role === "user") fim--;
+  const resposta = doPedido.findIndex((m) => m.role === "assistant");
+  return resposta !== -1 && doPedido.slice(resposta, fim).some((m) => m.role === "user");
+}
 
 /** Nada apurado ainda desde o último recomeço: chamar de novo não abre outro ciclo. */
 function cicloAindaVazio(state: ConversationState): boolean {
   const n = state.necessidade;
   return (
+    !clienteFalouNoPedido(state) &&
     Boolean(state.novoPedidoIniciadoEm) &&
     !state.fichaPedido &&
     !state.orcamentoEnviado &&
@@ -68,7 +72,6 @@ export async function iniciarNovoPedidoHandler(input: IniciarNovoPedidoInput, st
 
   return {
     status: "novo_pedido_iniciado",
-    ...(input.o_que_procura ? { o_que_procura: input.o_que_procura } : {}),
     instrucao_ao_agente:
       "Este é um pedido NOVO e separado dos pedidos que o cliente já tem (cite esses só pelo código, se ele perguntar). Faça a triagem normal: o que procura, quantidade, ocasião, prazo. Não pergunte de novo o que já está em cliente (nome, PF/PJ, e-mail, empresa). Se já souber o que ele quer, chame buscar_produtos agora.",
   };

@@ -153,6 +153,11 @@ async function runScenario(scenario: Scenario): Promise<{ passed: number; failed
     const userMsg = msg.startsWith("/arte ")
       ? `[IMAGEM enviada: ${msg.slice(6).trim()}]`
       : msg;
+    // No WhatsApp a ponte grava o arquivo no estado antes do turno; aqui só há o marcador.
+    for (const [, nome, mime] of userMsg.matchAll(/\[ARQUIVO recebido: (.+?) \(([^,]+), /g)) {
+      const arquivo = { nome, caminho: `evals/${nome}`, mime, bytes: 1, recebidoEm: new Date().toISOString() };
+      state.arquivosRecebidos = [...(state.arquivosRecebidos ?? []), arquivo];
+    }
 
     const result = agenteApi
       ? await turnoPelaApi(agenteApi, capturado, telefone, userMsg, `${scenario.id}-${i}`)

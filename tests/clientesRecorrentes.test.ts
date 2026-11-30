@@ -13,9 +13,10 @@ import { Logger } from "../src/logging/logger.js";
 import { iniciarNovoPedidoHandler } from "../src/tools/iniciarNovoPedido.js";
 import { MENSAGEM_CANCELAMENTO } from "../src/tools/transferirHumano.js";
 import { ScriptedLLM, endTurn, toolUse } from "./helpers/llmRoteirizado.js";
-import { PERGUNTA_DE_DESIGN } from "../src/agent/perguntasDeDesign.js";
+import { PERGUNTA_DE_DESIGN, setClassificarArte } from "../src/agent/perguntasDeDesign.js";
 import { setOccasionTagStore, setProductIndexStore } from "../src/tools/buscarProdutos.js";
 import { usarIndiceDoMock } from "./helpers/catalogo.js";
+import { semearMapaSubprodutos } from "./helpers/mapaSubprodutos.js";
 
 describe("detectarIntencao", () => {
   it.each([
@@ -108,7 +109,7 @@ describe("iniciar_novo_pedido", () => {
       enviado_em: "2026-10-01T00:00:00.000Z",
     };
 
-    const r = await iniciarNovoPedidoHandler({ o_que_procura: "chaveiros" }, state, cliente);
+    const r = await iniciarNovoPedidoHandler({}, state, cliente);
 
     expect(r.status).toBe("novo_pedido_iniciado");
     expect(state.ciclo).toBe(1);
@@ -216,6 +217,36 @@ describe("perguntas de design no fim do turno", () => {
     expect(state.historico.at(-1)?.content).toContain(PERGUNTA_DE_DESIGN);
   });
 
+  const comPedidoAnterior = () => {
+    const state = createInitialState("5583999990000");
+    const t = new Date(Date.now() - 60_000).toISOString();
+    state.historico.push({ role: "user", content: "50 canecas", timestamp: t }, { role: "assistant", content: "Separei estas opções.", timestamp: t });
+    state.necessidade.quantidade = 50;
+    return state;
+  };
+
+
+  it("turno em que o modelo abre o pedido novo: sem a pergunta", async () => {
+    const state = comPedidoAnterior();
+    const llm = new ScriptedLLM([toolUse("iniciar_novo_pedido", {}), endTurn("Vamos lá! Quantas camisas?")]);
+    const r = await turno(llm, state, "agora quero camisas com a logo da escola");
+    expect(state.ciclo).toBe(1);
+    expect(r.response).not.toContain(PERGUNTA_DE_DESIGN);
+  });
+
+  it("atendente assume durante a classificação: o turno é cancelado, a resposta não sai", async () => {
+    const controle = new AbortController();
+    setClassificarArte(async () => {
+      controle.abort(new Error("atendente assumiu"));
+      return true;
+    });
+    const state = createInitialState("5583999990000");
+    await expect(
+      runTurn(SINAL, state, new ScriptedLLM([endTurn("Anotei!")]), new MockBrindeMeClient(), new Logger("t-design"), { signal: controle.signal })
+    ).rejects.toThrow();
+    setClassificarArte(async () => true);
+  });
+
   it("segundo turno não repete a pergunta", async () => {
     const state = createInitialState("5583999990000");
     await turno(undefined, state);
@@ -240,6 +271,31 @@ describe("perguntas de design no fim do turno", () => {
     expect(state.perguntasDesignNoCiclo).toBeUndefined();
     setProductIndexStore(null);
     setOccasionTagStore(null);
+  });
+
+  it("orçamento antes da pergunta: a ferramenta segura o resumo e a pergunta sai primeiro (fumaça de 30/11, passo 6)", async () => {
+    const state = createInitialState("5583999990000");
+    semearMapaSubprodutos(state);
+    const preparar = toolUse("preparar_orcamento", { tipo: "PF", nome: "Ana", email: "ana@x.com", itens: [{ subproduto_id: "sub-001-branco", quantidade: 50 }] });
+    const llm = new ScriptedLLM([preparar, endTurn("Antes de fechar, uma pergunta.")]);
+    const r = await turno(llm, state, "50 canecas brancas com a logo da escola, PF, Ana, ana@x.com");
+    expect(JSON.stringify(llm.seen[1].at(-1))).toContain("pergunte_a_arte_antes");
+    expect(state.fichaPedido).toBeUndefined();
+    expect(r.response).toContain(PERGUNTA_DE_DESIGN);
+    expect(state.perguntasDesignNoCiclo).toBe(state.ciclo ?? 0);
+
+    const depois = new ScriptedLLM([preparar, endTurn("Segue o resumo. Posso enviar para a equipe?")]);
+    const r2 = await turno(depois, state, "tenho a logo sim, mando depois");
+    expect(state.fichaPedido).toBeDefined();
+    expect(r2.response).not.toContain(PERGUNTA_DE_DESIGN);
+  });
+
+  it("turno que encaminha ao design: sem a frase, e o ciclo é marcado", async () => {
+    const state = createInitialState("5583999990000");
+    const llm = new ScriptedLLM([toolUse("encaminhar_design", { motivo: "criacao_de_arte" }), endTurn("Recebi! Vou passar para o design.")]);
+    const r = await turno(llm, state, "não temos logo, vocês criam a logo da escola?");
+    expect(r.response).not.toContain(PERGUNTA_DE_DESIGN);
+    expect(state.perguntasDesignNoCiclo).toBe(state.ciclo ?? 0);
   });
 
   it("score 50: sem a frase", async () => {

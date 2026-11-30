@@ -4,7 +4,7 @@ import { join, dirname } from "path";
 import { fileURLToPath } from "url";
 import type { LLMProvider, LLMMessage } from "../llm/types.js";
 import type { ConversationState, Mensagem } from "./state.js";
-import { addMessage } from "./state.js";
+import { addMessage, mensagensDoPedido } from "./state.js";
 import { tools, toolMap } from "../tools/index.js";
 import type { BrindeMeClient } from "../integrations/brindeme/client.js";
 import { Logger } from "../logging/logger.js";
@@ -18,10 +18,12 @@ import { detectarIntencao } from "./intencao.js";
 import { clienteDaLoja, historicoDoCliente, type PedidoDoCliente } from "../integrations/crm/historicoCliente.js";
 import { scoreDoLead } from "../integrations/crm/lead.js";
 import { PEDIU_A_ARTE, PERGUNTA_DE_DESIGN, perguntasDeDesignLiberadas, temSinalDeArte } from "./perguntasDeDesign.js";
+import { arquivosDaUltimaMensagem } from "../tools/registrarArte.js";
+import { encaminharDesignHandler } from "../tools/encaminharDesign.js";
 import {
   MENSAGEM_CANCELAMENTO,
   MENSAGEM_TRANSFERENCIA,
-  MOTIVOS,
+  motivoForcado,
   transferirHumanoHandler,
   type MotivoTransferencia,
   type ResumoTransferencia,
@@ -45,6 +47,18 @@ const PROMETE_TRANSFERIR =
 const COBRANCA_DE_TRANSFERENCIA =
   "[aviso do sistema, não do cliente] Sua resposta diz que vai transferir, mas transferir_humano não foi chamada e ninguém da equipe foi avisado. Se o caso é de transferência, chame transferir_humano agora com o motivo que o descreve; se não, responda ao cliente sem prometer transferência.";
 
+/** Foto respondida sem ferramenta (fumaça de 28/11, eval 55): a Lia diz "registrada" e o arquivo não chega a ninguém. */
+/** Só o sucesso trata o arquivo: a recusa da registrar_arte (foto de referência, spec §12) não conta. */
+/** A resposta diz que a arte foi registrada ou enviada: sem a ferramenta, isso é falso. */
+const AFIRMA_QUE_TRATOU = /\b(registrad[ao]s?|registrei|anotei|anotad[ao]|inclu[ií]|enviei|encaminhei|passei)/i;
+const TRATAM_O_ARQUIVO: Record<string, string> = {
+  registrar_arte: "arte_registrada",
+  encaminhar_design: "encaminhado",
+  transferir_humano: "transferido",
+};
+const cobrancaDoArquivo = (nomes: string[]) =>
+  `[aviso do sistema, não do cliente] O cliente mandou ${nomes.join(", ")} e nenhuma ferramenta tratou o arquivo: nada foi registrado nem enviado. Se é a arte dele para a peça, chame registrar_arte; se é referência ou pede criação ou ajuste, chame encaminhar_design; se não é arte, responda sem dizer que registrou.`;
+
 /**
  * Ferramenta → status de sucesso que muda a loja ou o estado e precisa ser salvo na hora.
  * Ferramenta com efeito termina mesmo com o turno cancelado: abandonada no meio, a loja ficaria sem saber.
@@ -55,14 +69,29 @@ const EFEITOS: Record<string, string> = {
   iniciar_novo_pedido: "novo_pedido_iniciado",
 };
 
-/** A API do modelo recusa mensagem vazia, dois papéis iguais seguidos e conversa que começa pela resposta. */
-export function montarJanela(historico: Mensagem[], userMessage: string): LLMMessage[] {
+/** A janela leva só o pedido atual (spec do design, §11); este aviso diz ao modelo onde está o resto. */
+export const MARCO_DO_PEDIDO_NOVO =
+  "[aviso do sistema, não do cliente] Início do pedido atual. Os pedidos anteriores desta conversa estão resumidos em pedidos_anteriores_nesta_conversa: não use quantidade, produto, prazo nem arte deles, a não ser que o cliente peça igual a um deles.";
+
+/**
+ * A API do modelo recusa mensagem vazia, dois papéis iguais seguidos e conversa que começa pela resposta.
+ * `avisoDePedido`: o histórico foi cortado no pedido atual (`mensagensDoPedido`).
+ */
+export function montarJanela(historico: Mensagem[], userMessage: string, avisoDePedido = false): LLMMessage[] {
   const janela: Array<{ role: Mensagem["role"]; content: string }> = [];
   for (const m of [...historico.slice(-JANELA_HISTORICO, -1), { role: "user" as const, content: userMessage }]) {
     if (!m.content.trim()) continue;
     const anterior = janela.at(-1);
-    if (anterior?.role === m.role) anterior.content += `\n\n${m.content}`;
+    if (anterior?.role === m.role) anterior.content += `
+
+${m.content}`;
     else janela.push({ role: m.role, content: m.content });
+  }
+  // Com o pedido maior que a janela, a abertura já saiu dela e o aviso não teria onde ficar.
+  if (avisoDePedido && historico.length <= JANELA_HISTORICO && janela[0]?.role === "user") {
+    janela[0].content = `${MARCO_DO_PEDIDO_NOVO}
+
+${janela[0].content}`;
   }
   if (janela[0]?.role === "assistant") janela.unshift({ role: "user", content: ABERTURA_DO_TRECHO });
   return janela;
@@ -208,6 +237,11 @@ export async function runTurn(
     }
   }
 
+  // Antes do prompt: o modelo já lê o estado do pedido novo, e se chamar a ferramenta de novo ela não abre outro ciclo.
+  /** O score lido no início do turno é do pedido anterior: a pergunta de design espera o próximo turno. */
+  let pedidoAbertoNoTurno = false;
+  let janelaDoPedidoNovo = false;
+
   const [pedidosDoCliente, { score, indisponivel }] = await esperarOuCancelar(
     Promise.all([historicoDoCliente(state.telefone), scoreDoLead(state.telefone)]),
     opcoes.signal
@@ -221,7 +255,8 @@ export async function runTurn(
     input_schema: t.inputSchema,
   }));
 
-  const messages = montarJanela(state.historico, userMessage);
+  const doPedido = mensagensDoPedido(state);
+  const messages = montarJanela(doPedido, userMessage, doPedido.length < state.historico.length);
 
   const toolsCalled: Array<{ name: string; inputSummary: string }> = [];
   let transferred = false;
@@ -235,6 +270,10 @@ export async function runTurn(
   /** Sem falha de ferramenta, `falha_sistema` é o modelo fugindo do fluxo (20/10: estoque lido errado). */
   let falhaDeSistemaVista = false;
   let cobrouTransferencia = false;
+  let cobrouArquivo = false;
+  let arquivoTratado = false;
+  /** O resumo do orçamento pediu "pode enviar?": um "sim" à pergunta de design viraria a confirmação. */
+  let pediuConfirmacao = false;
   const resultado = (response: string | null): TurnResult => ({
     response,
     toolsCalled,
@@ -325,6 +364,13 @@ export async function runTurn(
               "O cliente ainda não informou o e-mail do orçamento. Peça a ele, numa frase, o que falta entre PF ou PJ, nome e e-mail; nunca invente. Depois chame preparar_orcamento de novo.",
           };
           error = "dados_nao_informados";
+        } else if (toolName === "preparar_orcamento" && perguntasDeDesignLiberadas(state, score) && (await temSinalDeArte(state))) {
+          // O resumo bloqueia a pergunta (D5) e o turno seguinte é o "pode enviar": sem isto ela nunca sai (fumaça de 30/11)
+          output = {
+            erro: "pergunte_a_arte_antes",
+            instrucao_ao_agente: `Antes do resumo do orçamento, mande ao cliente esta pergunta, com estas palavras, e espere a resposta: "${PERGUNTA_DE_DESIGN}" Não mostre o resumo neste turno; depois que ele responder, chame preparar_orcamento de novo.`,
+          };
+          error = "pergunte_a_arte_antes";
         } else {
           try {
             // Entrada já conferida: campo a mais (ex.: telefone inventado) não chega ao handler.
@@ -360,7 +406,7 @@ export async function runTurn(
               ferramenta: toolName,
             });
           }
-        } else if (error !== "parametros_invalidos" && error !== "unknown_tool" && error !== "motivo_invalido" && error !== "dados_nao_informados") {
+        } else if (error !== "parametros_invalidos" && error !== "unknown_tool" && error !== "motivo_invalido" && error !== "dados_nao_informados" && error !== "pergunte_a_arte_antes") {
           // Erro do modelo não chega à loja: não prova que a API voltou.
           state.falhasConsecutivas = 0;
         }
@@ -368,9 +414,8 @@ export async function runTurn(
         const ordem = output as { instrucao?: unknown; motivo_sugerido?: unknown } | null;
         // Lacuna fica com o modelo: com a base quase vazia, forçar derrubaria quem só consultou de passagem.
         if (ordem?.instrucao === "transferir" && ordem.motivo_sugerido !== "lacuna_conhecimento") {
-          const motivo = ordem.motivo_sugerido as MotivoTransferencia;
-          if (motivo === "falha_sistema") falhaDeSistemaVista = true;
-          transferenciaPendente = MOTIVOS.includes(motivo) ? motivo : "outro";
+          transferenciaPendente = motivoForcado(ordem.motivo_sugerido);
+          if (transferenciaPendente === "falha_sistema") falhaDeSistemaVista = true;
         }
 
         logger.log({
@@ -441,7 +486,10 @@ export async function runTurn(
         }
 
         const status = (output as { status?: unknown } | null)?.status;
+        if (TRATAM_O_ARQUIVO[toolName] !== undefined && status === TRATAM_O_ARQUIVO[toolName]) arquivoTratado = true;
+        if (toolName === "preparar_orcamento" && (status === "estimativa_pronta" || status === "ficha_ja_apresentada")) pediuConfirmacao = true;
         if (EFEITOS[toolName] !== undefined && status === EFEITOS[toolName]) opcoes.aoEfeito?.();
+        if (toolName === "iniciar_novo_pedido" && status === EFEITOS.iniciar_novo_pedido) pedidoAbertoNoTurno = true;
 
         (toolResults as Array<{ type: string; tool_use_id: string; content: string }>).push({
           type: "tool_result",
@@ -451,6 +499,11 @@ export async function runTurn(
       }
 
       messages.push({ role: "user", content: toolResults });
+      if (pedidoAbertoNoTurno && !janelaDoPedidoNovo) {
+        // O resto do turno só vê o pedido que acabou de abrir (spec §11); a chamada e o resultado seguem no fim.
+        janelaDoPedidoNovo = true;
+        messages.splice(0, messages.length, ...montarJanela(mensagensDoPedido(state), userMessage, true), ...messages.slice(-2));
+      }
     } else {
       // end_turn or max_tokens
       const textBlocks = response.content.filter((b) => b.type === "text");
@@ -462,6 +515,25 @@ export async function runTurn(
         messages.push({ role: "assistant", content: response.content });
         messages.push({ role: "user", content: COBRANCA_DE_TRANSFERENCIA });
         continue;
+      }
+
+      const semTratar =
+        transferred || transferenciaPendente || arquivoTratado ? [] : arquivosDaUltimaMensagem(state);
+      if (semTratar.length > 0 && !cobrouArquivo) {
+        cobrouArquivo = true;
+        logger.log({ type: "state_change", change: "arquivo_sem_ferramenta" });
+        messages.push({ role: "assistant", content: response.content });
+        messages.push({ role: "user", content: cobrancaDoArquivo(semTratar.map((a) => a.nome)) });
+        continue;
+      }
+      if (semTratar.length > 0 && AFIRMA_QUE_TRATOU.test(text)) {
+        // Ignorou a cobrança e diz que registrou ou enviou: o designer vê a foto e decide. Sem afirmar, não era arte (comprovante, print).
+        const input = { motivo: "referencia_uniforme" as const, observacao: "automática: o modelo não tratou o arquivo" };
+        toolsCalled.push({ name: "encaminhar_design", inputSummary: JSON.stringify(input).slice(0, 120) });
+        const o = await encaminharDesignHandler(input, state, client);
+        logger.log({ type: "tool_call", name: "encaminhar_design", input, output: o, duration_ms: 0 });
+        if (o.status === "encaminhado") text = o.mensagem;
+        else transferenciaPendente = "outro";
       }
 
       if (transferenciaPendente && !transferred) {
@@ -500,8 +572,14 @@ export async function runTurn(
       }
 
       // Fim do turno: a trava vê o estado já mexido pelas ferramentas (registrar_arte bloqueia, pedido novo libera).
-      if (!transferred && cartoes.length === 0 && perguntasDeDesignLiberadas(state, score) && temSinalDeArte(state)) {
-        if (!PEDIU_A_ARTE.test(text)) text = [text, PERGUNTA_DE_DESIGN].filter(Boolean).join("\n\n");
+      const pedeArte =
+        !transferred && !pediuConfirmacao && !pedidoAbertoNoTurno && cartoes.length === 0 && perguntasDeDesignLiberadas(state, score) && (await temSinalDeArte(state));
+      // O atendente pode ter assumido enquanto o modelo classificava: a resposta da Lia não sai
+      opcoes.signal?.throwIfAborted();
+      if (pedeArte) {
+        // Com o job aberto no design, a pergunta contradiria a mensagem do encaminhamento; o ciclo fica marcado.
+        const encaminhou = toolsCalled.some((t) => t.name === "encaminhar_design");
+        if (!encaminhou && !PEDIU_A_ARTE.test(text)) text = [text, PERGUNTA_DE_DESIGN].filter(Boolean).join("\n\n");
         state.perguntasDesignNoCiclo = state.ciclo ?? 0;
         logger.log({ type: "state_change", change: "perguntas_de_design" });
       }

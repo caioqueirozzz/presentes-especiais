@@ -10,6 +10,12 @@
 > evals 47 e 54. O `gpt-4o-mini` chama ferramenta em quase todo turno, e o D5 de prompt quase nunca deixava um turno
 > livre. A pergunta agora sai do código: o `runTurn` reconhece o sinal, acrescenta uma frase fixa no fim da resposta
 > e marca o ciclo. O `system.md` não muda. As seções D4, D5, D7, D8, 5, 5.1, 6, 7, 8, 9 e 10 já estão no desenho novo.
+>
+> **Revisão de 30/11 (João, fumaça no WhatsApp):** a fumaça mostrou a Lia misturando pedidos ("seu pedido novo está
+>
+> **Revisão de 30/11 (tarde, menores da revisão final):** o sinal de arte (D4) virou dois passos: a lista de termos é só pré-filtro (`candidatosDeArte`) e o `gpt-4o-mini` confirma se o cliente tem arte própria (`classificarComModelo`, JSON `{"tem_arte": bool}`, prazo de 4 s); com o modelo fora, vale o pré-filtro. A pergunta não sai no turno que abre o pedido novo (o score lido é do anterior). `PEDIU_A_ARTE` exige "design/arte/foto/imagem/peça de referência". As rotas `integracao/lead` e `integracao/pedidos` viraram POST com o telefone no corpo, e lead e design preferem o lead do número exato.
+> aberto para as 80 camisas", com as 80 camisas de outro pedido) e a pergunta liberada por um "logo" de pedido
+> anterior. A causa é que cada parte decidia sozinha qual é o pedido atual. A regra única está na §11.
 
 ## 1. O que é, em uma história
 
@@ -86,8 +92,10 @@ da loja). Pontos que a próxima spec precisa resolver:
   cliente no histórico (§5).
 - **D5. A pergunta não vai em turno com cartão** (João, 25/11; revisto em 28/11). Turno que mostra cartão de produto
   (`buscar_produtos` ou `detalhar_produto` com cartão) ou que transfere para um humano fica sem a pergunta, e ela sai
-  no próximo turno sem cartão. Antes, o `preparar_orcamento` também bloqueava. Agora não bloqueia: o orçamento é a
-  hora em que a arte faz falta, e com ele bloqueando a pergunta quase nunca saía.
+  no próximo turno sem cartão. O `preparar_orcamento` só bloqueia quando mostra o resumo (`estimativa_pronta` ou
+  `ficha_ja_apresentada`). O resumo pergunta "pode enviar?", e um "sim" à pergunta de design viraria a confirmação
+  do orçamento. Quando ele só pede um dado que falta, não bloqueia. Turno com `encaminhar_design` também não leva a
+  frase, porque o job já foi aberto, mas o ciclo é marcado.
 - **D6. Uma vez por pedido.** A marcação guarda o `ciclo` da conversa; o `iniciar_novo_pedido` já soma 1 ao ciclo,
   então um pedido novo libera as perguntas de novo sem mudar aquela ferramenta.
 - **D7. Quem marca é o código.** O `runTurn` grava o ciclo no turno em que acrescenta a pergunta. Se o texto do
@@ -102,7 +110,7 @@ A ida já existe. A ponte manda o estado da conversa ao CRM 1,5 s depois de cada
 (`conversaAtualizada` em `src/whatsapp/crm.ts`, rota `conversas`), e o CRM recalcula o `lead_score` com a
 `scoreConversation`. Falta a volta.
 
-### 4.1 CRM: `GET /api/integracao/lead?telefone=`
+### 4.1 CRM: `POST /api/integracao/lead` (telefone no corpo; revisão de 30/11: era GET com o telefone na URL)
 
 Arquivo novo `crm/src/app/api/integracao/lead/route.ts`, no molde de `crm/src/app/api/integracao/pedidos/route.ts`:
 
@@ -156,8 +164,8 @@ verdadeiro só quando as quatro condições valem juntas:
 2. `state.perguntasDesignNoCiclo !== (state.ciclo ?? 0)`, ou seja, ainda não perguntou neste pedido;
 3. nenhum arquivo chegou neste pedido: `state.artes` está vazio **e** nenhum item de `state.arquivosRecebidos` tem
    `recebidoEm` depois de `state.novoPedidoIniciadoEm`. Sem `novoPedidoIniciadoEm`, qualquer arquivo recebido
-   bloqueia. Arquivo antigo sem `recebidoEm` conta como recebido, e por isso bloqueia (estados salvos antes da
-   Fase 4);
+   bloqueia. Arquivo antigo sem `recebidoEm` (estados salvos antes da Fase 4) só bloqueia
+   enquanto o pedido nunca foi reiniciado: depois de `iniciar_novo_pedido` ele é de um pedido anterior (fumaça de 28/11);
 4. `state.modo === "ia"`.
 
 Campo novo em `ConversationState` (`src/agent/state.ts`):
@@ -245,7 +253,8 @@ perguntas de design".
   fora de 0 a 100; o valor certo com 200; o cache de 15 s, inclusive para o `null`; o `setBuscarScoreDoLead` limpa o
   cache;
 - `tests/perguntasDeDesign.test.ts`: cada uma das quatro condições derruba a trava sozinha; o ciclo novo libera de
-  novo; arquivo recebido antes de `novoPedidoIniciadoEm` não bloqueia; arquivo sem `recebidoEm` bloqueia;
+  novo; arquivo recebido antes de `novoPedidoIniciadoEm` não bloqueia; arquivo sem `recebidoEm` bloqueia só
+  se o pedido nunca foi reiniciado;
 - `tests/perguntasDeDesign.test.ts` também cobre `temSinalDeArte`. Contam: "com a logo da escola", "nossa
   logomarca", "a nossa arte já está pronta", "com o nome da empresa", "igual ao uniforme do time", "com o brasão do
   clube", e "LOGO" em maiúsculas. Não contam: "quanto custa camisa personalizada?", "vocês têm caneca personalizada?",
@@ -332,3 +341,59 @@ então o `perguntasDesignNoCiclo` entra sem mudar o schema.
   corte do D1, e não um defeito.
 - **O CRM ficar mais exigido**: uma leitura por turno, curta e indexada pelo telefone, com cache de 15 s. A rota de
   pedidos já faz o mesmo.
+
+## 11. O pedido atual (revisão de 30/11)
+
+Na fumaça de 28 a 30/11, quatro partes decidiam sozinhas qual é o pedido atual, e divergiam:
+
+- a janela do modelo levava o histórico inteiro, e o modelo lia o último pedido como o atual;
+- `temSinalDeArte` lia o histórico inteiro, e um "logo" de um pedido anterior liberava a pergunta num pedido novo;
+- `iniciar_novo_pedido` só via pedido usado pelo que estava registrado (`necessidade`, produtos, ficha), que o modelo
+  quase nunca preenche: o cliente pedia um pedido novo de novo, depois de falar de um produto, e a ferramenta recusava;
+- os arquivos do pedido usavam `novoPedidoIniciadoEm` (estes já estavam certos).
+
+**Regra:** o pedido atual são as mensagens a partir da que o abriu. `mensagensDoPedido(state)`, em `src/agent/state.ts`,
+devolve esse trecho do histórico: sem `novoPedidoIniciadoEm`, o histórico inteiro; com ele, a partir da primeira
+mensagem gravada depois da abertura, recuando sobre as mensagens do cliente logo antes dela (o pedido abre durante o
+turno, depois de a mensagem que pediu chegar). Os três usos:
+
+1. **Janela do modelo:** só as mensagens do pedido atual. Quando o corte tira mensagens e a abertura está na janela, a
+   primeira mensagem leva um aviso de sistema dizendo que os pedidos anteriores estão em
+   `pedidos_anteriores_nesta_conversa` e que não se usa nada deles, a não ser que o cliente peça igual a um. Custo: "quero
+   igual ao último" conta só com esse resumo (quantidade, ocasião, produtos, total).
+2. **Sinal de arte:** `temSinalDeArte` olha só as mensagens do pedido atual.
+3. **Pedido vazio:** além do que já exige, o pedido só é vazio se o cliente não mandou mensagem depois da primeira
+   resposta da Lia no pedido, sem contar as do turno atual. Pedir um pedido novo de novo, sem nada entre os dois, segue
+   sem abrir outro ciclo; depois de falar de um produto, abre.
+
+A cobrança pelo texto da Lia ("pedido novo iniciado" sem a ferramenta, commit `40477eb`) sai. A leitura da frase do
+cliente antes do modelo (`pedeNovoPedido`) também saiu na revisão de 30/11 (tarde): ela abria ciclo para cliente novo
+("gostaria de fazer um novo pedido") e em pergunta ("posso fazer outro pedido depois?"), e o CRM reiniciava o lead.
+Quem decide abrir é o modelo, pela ferramenta. Quando ele abre, a janela do resto do turno é refeita com o pedido atual.
+
+Testes: o turno das 02:40 (a janela não leva as 80 camisas do pedido anterior), o das 03:09 (o pedido usado abre o ciclo
+seguinte) e a pergunta que não sai por um sinal só do pedido anterior.
+
+## 12. Foto de referência registrada como arte (revisão de 30/11, eval 55)
+
+No eval 55 a foto chega no meio do orçamento, como resposta à pergunta de design ("tenho sim, quero igual a essa da foto
+com a logo da escola"). O modelo lê o "tenho sim" como "tenho a logo, é esta" e chama `registrar_arte`; a regra da foto
+sem ferramenta (§5.1, commit `55e6e57`) não age porque contava qualquer chamada de `registrar_arte` como arquivo tratado.
+No 42b, a mesma frase na primeira mensagem vai ao design.
+
+**Regra:** a fala do cliente decide, não a escolha do modelo.
+
+1. `registrar_arte` recusa a referência: se a mensagem do cliente que trouxe o arquivo pede peça "igual a essa/dessa/da
+   foto", "nesse modelo", "parecida com a da foto" ou "do mesmo modelo", a ferramenta não registra e devolve
+   `status: "e_referencia"` com a instrução de chamar `encaminhar_design` sem dizer que registrou. Logo pronta ("é só
+   gravar ela") segue registrada.
+2. O arquivo só conta como tratado com sucesso: `registrar_arte` → `arte_registrada`, `encaminhar_design` →
+   `encaminhado`, `transferir_humano` → `transferido`. Recusa ignorada cai na cobrança e, se preciso, no encaminhamento
+   forçado que já existe.
+3. A mensagem de sucesso da `registrar_arte` diz "essa arte", não "essa referência".
+
+A frase fixa da pergunta não muda. Custo: "quero a logo igual a essa", para gravar a logo como está, vai ao designer, que
+é uma pessoa e confere.
+
+Testes: a recusa com frase de referência e o registro da logo pronta (unidade); o turno com a recusa ignorada e o
+encaminhamento forçado (ScriptedLLM); evals 55 (3/3 esperado), 56, 43 e 42b sem queda.

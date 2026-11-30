@@ -3,6 +3,20 @@ import { v4 as uuidv4 } from "uuid";
 import { extname } from "path";
 import type { ArquivoRecebido, ConversationState } from "../agent/state.js";
 import type { BrindeMeClient } from "../integrations/brindeme/client.js";
+import { normalizarTexto } from "../agent/intencao.js";
+
+const REFERENCIA = [
+  /\b(igual|igualzinh[ao]s?|tipo) (a |ao |as |aos )?(essa|esta|esse|este|dessa|desta|desse|deste|da foto|a da foto|ao da foto)\b/,
+  /\b(um|uma|uns|umas) assim\b/,
+  /\b(nesse|neste|desse|deste|do mesmo|no mesmo) modelo\b/,
+  /\bparecid[ao]s? com\b/,
+];
+
+/** Peça "igual a essa", "nesse modelo": é referência para o designer reproduzir, não arte para gravar (spec do design, §12). */
+export function pedeReferencia(texto: string): boolean {
+  const t = normalizarTexto(texto);
+  return REFERENCIA.some((p) => p.test(t));
+}
 
 const ALLOWED_EXTENSIONS = [".png", ".jpg", ".jpeg", ".pdf", ".svg"];
 
@@ -39,6 +53,15 @@ export async function registrarArteHandler(
   const nomeProcurado = input.descricao_arquivo.trim().toLowerCase();
   const recebido =
     state.arquivosRecebidos?.find((a) => a.nome.toLowerCase() === nomeProcurado) ?? arquivoUnicoDaUltimaMensagem(state);
+  // eval 55: no meio do orçamento, o "tenho sim" à pergunta da logo levava o modelo a registrar a foto de referência
+  const ultima = [...state.historico].reverse().find((m) => m.role === "user");
+  if (recebido && arquivosDaUltimaMensagem(state).includes(recebido) && pedeReferencia(ultima?.content ?? "")) {
+    return {
+      status: "e_referencia",
+      arquivo: recebido.nome,
+      instrucao: "O cliente pediu uma peça igual à da foto: é referência para o designer, não arte para gravar. Chame encaminhar_design com motivo referencia_uniforme e não diga que registrou.",
+    };
+  }
   if (recebido) {
     // Turno repetido depois de falha chama a ferramenta de novo: mesma arte, mesma referência.
     const existente = state.artes.find((a) => a.arquivo === recebido.caminho && a.posicao === input.posicao);
@@ -51,7 +74,7 @@ export async function registrarArteHandler(
       tamanho_kb: Math.max(1, Math.round(recebido.bytes / 1024)),
       posicao: input.posicao ?? "não especificada",
       cores: input.cores ?? "não especificadas",
-      mensagem: "Arte registrada! Vou incluir essa referência no orçamento para a equipe.",
+      mensagem: "Arte registrada! Vou incluir essa arte no orçamento para a equipe.",
     };
   }
 
@@ -87,6 +110,6 @@ export async function registrarArteHandler(
     arquivo: input.descricao_arquivo,
     posicao: input.posicao ?? "não especificada",
     cores: input.cores ?? "não especificadas",
-    mensagem: "Arte registrada! Vou incluir essa referência no orçamento para a equipe.",
+    mensagem: "Arte registrada! Vou incluir essa arte no orçamento para a equipe.",
   };
 }

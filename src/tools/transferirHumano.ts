@@ -22,6 +22,11 @@ export const MOTIVOS = [
 
 const MOTIVOS_DE_DESIGN: MotivoTransferencia[] = ["ajuste_mockup", "arte_problematica"];
 
+/** Motivo que o código pode forçar: orcamento_para_emitir é recusado sem ficha ou confirmação, e a frase "vou te passar" sairia sem atendente. */
+export function motivoForcado(motivo: unknown): MotivoTransferencia {
+  return MOTIVOS.includes(motivo as MotivoTransferencia) && motivo !== "orcamento_para_emitir" ? (motivo as MotivoTransferencia) : "outro";
+}
+
 export const transferirHumanoSchema = z.object({
   motivo: z.enum(MOTIVOS).describe("Motivo da transferência"),
   prioridade: z.enum(["normal", "alta"]).describe("Prioridade: alta para reclamações e urgências"),

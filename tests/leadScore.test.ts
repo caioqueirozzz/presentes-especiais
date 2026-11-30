@@ -41,12 +41,16 @@ describe("scoreDoLead", () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it("chama a rota com o segredo e o telefone", async () => {
+  it("chama a rota com o segredo e o telefone no corpo, nunca na URL", async () => {
     const fetch = responder(200, { score: 60 });
     await scoreDoLead(TEL);
     expect(fetch).toHaveBeenCalledWith(
-      `http://crm.local/api/integracao/lead?telefone=${TEL}`,
-      expect.objectContaining({ headers: { "x-crm-secret": "segredo-de-teste-123456" } })
+      "http://crm.local/api/integracao/lead",
+      expect.objectContaining({
+        method: "POST",
+        headers: expect.objectContaining({ "x-crm-secret": "segredo-de-teste-123456" }),
+        body: JSON.stringify({ telefone: TEL }),
+      })
     );
   });
 

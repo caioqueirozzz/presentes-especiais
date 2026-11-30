@@ -14,8 +14,10 @@ const VALIDADE_MS = 15_000;
 type Buscar = (telefone: string) => Promise<number | null>;
 
 async function buscarNoCrm(telefone: string): Promise<number | null> {
-  const res = await fetch(`${config.crm.url}/api/integracao/lead?telefone=${encodeURIComponent(telefone)}`, {
-    headers: { "x-crm-secret": config.crm.segredo },
+  const res = await fetch(`${config.crm.url}/api/integracao/lead`, {
+    method: "POST",
+    headers: { "x-crm-secret": config.crm.segredo, "content-type": "application/json" },
+    body: JSON.stringify({ telefone }),
     signal: AbortSignal.timeout(PRAZO_MS),
   });
   if (!res.ok) throw new Error(`CRM respondeu ${res.status}`);
