@@ -52,6 +52,16 @@ quero fazer um novo pedido` }]);
     expect(janela[0].role).toBe("user");
     expect(janela.every((x, i) => i === 0 || x.role !== janela[i - 1].role)).toBe(true);
   });
+
+  it("leva só as 20 últimas mensagens: com mais, o modelo copiava respostas antigas sem chamar ferramenta (testes de 01/12)", () => {
+    const historico: Mensagem[] = [];
+    for (let i = 0; i < 25; i++) historico.push(m("user", `p${i}`), m("assistant", `r${i}`));
+    historico.push(m("user", "nova"));
+    const janela = montarJanela(historico, "nova");
+    const conteudos = janela.map((x) => x.content);
+    expect(conteudos).toContain("r15");
+    expect(conteudos).not.toContain("p15");
+  });
 });
 
 /** Estimativa mostrada num turno anterior: a mensagem nova do cliente é a confirmação. */

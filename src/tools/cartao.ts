@@ -92,6 +92,8 @@ const TOPICO_DE_PRODUTO = /^\s*(?:[-•·]|\d+[.)])\s*(?:\*{1,2}[^*\n]+\*{1,2}\s
 /** Linhas da legenda copiadas do histórico: título sozinho em negrito e o preço "R$ X/un". */
 const LINHA_DE_LEGENDA = /^\s*\*{1,2}[^*\n]+\*{1,2}\s*$|\/un\b/i;
 export const SO_PERGUNTA = "Qual dessas opções te agrada?";
+/** Título markdown ("### Valor:") ou rótulo sozinho em negrito ("**Valor:**"). */
+const TITULO = /^\s*(?:#{1,6}\s+.+|\*{1,2}[^*\n]+:\s*\*{1,2})\s*$/;
 
 /**
  * O modelo redigita o cartão mesmo proibido pelo prompt, e sem o preço inventa "a confirmar" (dogfooding de 09/11).
@@ -100,9 +102,17 @@ export const SO_PERGUNTA = "Qual dessas opções te agrada?";
 export function semRepetirCartoes(texto: string): string {
   // Resposta vazia é falha do modelo e tem tratamento próprio: não vira pergunta.
   if (!texto.trim()) return texto;
-  const limpo = texto
-    .split("\n")
-    .filter((l) => !ROTULO_DO_CARTAO.test(l) && !TOPICO_DE_PRODUTO.test(l) && !LINHA_DE_LEGENDA.test(l))
+  const linhas = texto.split("\n");
+  const sai = linhas.map((l) => ROTULO_DO_CARTAO.test(l) || TOPICO_DE_PRODUTO.test(l) || LINHA_DE_LEGENDA.test(l));
+  // Título cujas linhas embaixo saíram todas ficava sozinho ("### Valor:" vazio, fumaça de 30/11)
+  linhas.forEach((l, i) => {
+    if (!TITULO.test(l)) return;
+    let fim = i + 1;
+    while (fim < linhas.length && linhas[fim].trim() && !TITULO.test(linhas[fim])) fim++;
+    if (fim > i + 1 && sai.slice(i + 1, fim).every(Boolean)) sai[i] = true;
+  });
+  const limpo = linhas
+    .filter((_, i) => !sai[i])
     .join("\n")
     .replace(/\n{3,}/g, "\n\n")
     .trim();

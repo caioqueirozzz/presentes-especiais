@@ -38,7 +38,8 @@ const FALHAS_PARA_TRANSFERIR = 2;
 export const MAX_RODADAS_DE_FERRAMENTA = 10;
 
 /** Mensagens do histórico mandadas ao modelo (contando a nova). */
-const JANELA_HISTORICO = 40;
+// Com 40, o modelo copiava respostas antigas sem chamar ferramenta (replay de 01/12: 20 acertou 6/6)
+const JANELA_HISTORICO = 20;
 const ABERTURA_DO_TRECHO = "[início do trecho da conversa]";
 
 /** "Vou transferir" escrito sem chamar a ferramenta (4o-mini, eval 32): ninguém é avisado e o cliente fica esperando. */

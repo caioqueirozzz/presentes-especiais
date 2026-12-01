@@ -19,6 +19,8 @@ export function loteParaTexto(mensagens: MensagemLote[]): string {
 
 export function markdownParaWhatsApp(texto: string): string {
   return texto
+    // Imagem em markdown chega crua no WhatsApp; a foto do produto já vai no cartão
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
     .replace(/\*\*(.+?)\*\*/g, "*$1*")
     .replace(/^#{1,6}[ \t]+(.+)$/gm, (_, titulo: string) => `*${titulo.replace(/\*/g, "")}*`);
 }

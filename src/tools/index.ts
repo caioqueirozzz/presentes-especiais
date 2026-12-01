@@ -92,7 +92,7 @@ export const tools: ToolDefinition[] = [
   {
     name: "registrar_arte",
     description:
-      "Registra a arte que o cliente enviou. Pelo WhatsApp o arquivo aparece como [ARQUIVO recebido: <nome> (...)]; passe esse <nome> em descricao_arquivo. Valida o formato.",
+      "Registra a arte que o cliente enviou para gravar na peça (logo, marca, desenho pronto). Pelo WhatsApp o arquivo aparece como [ARQUIVO recebido: <nome> (...)]; passe esse <nome> em descricao_arquivo. Valida o formato. Não use para arquivo que não é arte: comprovante de pagamento, print de conversa, foto de produto recebido ou com defeito; nesses casos responda ao que o cliente disse, sem registrar.",
     inputSchema: schemaDaFerramenta(registrarArteSchema),
     schema: registrarArteSchema,
     handler: registrarArteHandler as ToolDefinition["handler"],

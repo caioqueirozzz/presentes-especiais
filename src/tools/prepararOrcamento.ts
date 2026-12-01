@@ -36,11 +36,35 @@ export function linhaDoItem(i: FichaPedido["resumo"]["itens"][number]): string {
   return `• ${i.quantidade}× ${i.nome_produto}${i.cor ? ` (${i.cor})` : ""} — ${reais(i.preco_unitario)} cada = ${reais(i.subtotal)}`;
 }
 
+const DIA = 86_400_000;
+
+/**
+ * O "dd/mm" do prazo já passou? O modelo recebe a data de hoje e mesmo assim aceitou 20/11 em 30/11 (fumaça).
+ * Sem ano e mais de 60 dias atrás, é do ano que vem ("15/01" em dezembro).
+ */
+export function prazoJaPassou(prazo: string | undefined, agora = new Date()): boolean {
+  const m = prazo?.match(/\b(\d{1,2})\/(\d{1,2})(?:\/(\d{2}|\d{4}))?\b/);
+  if (!m) return false;
+  const hoje = Date.parse(agora.toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" }));
+  const ano = m[3] ? Number(m[3].length === 2 ? `20${m[3]}` : m[3]) : new Date(hoje).getUTCFullYear();
+  const data = Date.UTC(ano, Number(m[2]) - 1, Number(m[1]));
+  if (Number.isNaN(data) || data >= hoje) return false;
+  return Boolean(m[3]) || hoje - data <= 60 * DIA;
+}
+
 export async function prepararOrcamentoHandler(
   input: PrepararOrcamentoInput,
   state: ConversationState,
   client: BrindeMeClient
 ) {
+  if (prazoJaPassou(input.prazo_desejado)) {
+    return {
+      erro: "prazo_no_passado",
+      prazo_desejado: input.prazo_desejado,
+      hoje: new Date().toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" }),
+      instrucao: "A data que o cliente pediu já passou. Diga isso a ele com a data de hoje e confirme o prazo antes do orçamento; depois chame preparar_orcamento de novo.",
+    };
+  }
   try {
     const itensSumario = [];
     let totalEstimado = 0;
