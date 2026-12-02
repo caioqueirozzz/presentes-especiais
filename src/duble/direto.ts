@@ -62,11 +62,13 @@ export class AgenteDireto implements Agente {
   }
 
   async processarEvento(evento: Evento): Promise<RespostaEvento> {
-    if (evento.tipo === "devolver" && !this.estados.has(evento.telefone)) throw new ConversaDesconhecidaError();
+    if (evento.tipo !== "mensagem_atendente" && !this.estados.has(evento.telefone)) throw new ConversaDesconhecidaError();
     const estado = this.estado(evento.telefone);
     if (evento.tipo === "mensagem_atendente") {
       estado.modo = "humano";
       addMessage(estado, "assistant", `[Atendente]: ${evento.texto}`);
+    } else if (evento.tipo === "previa_enviada") {
+      addMessage(estado, "assistant", evento.texto);
     } else {
       estado.modo = "ia";
       estado.falhasConsecutivas = 0;

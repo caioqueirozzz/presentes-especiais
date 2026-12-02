@@ -20,6 +20,8 @@ import { scoreDoLead } from "../integrations/crm/lead.js";
 import { PEDIU_A_ARTE, PERGUNTA_DE_DESIGN, perguntasDeDesignLiberadas, temSinalDeArte } from "./perguntasDeDesign.js";
 import { arquivosDaUltimaMensagem } from "../tools/registrarArte.js";
 import { encaminharDesignHandler } from "../tools/encaminharDesign.js";
+import { pedirPreviaNoFimDoTurno } from "./previa.js";
+import { previaAjusteLigada } from "../tools/ajustarPrevia.js";
 import {
   MENSAGEM_CANCELAMENTO,
   MENSAGEM_TRANSFERENCIA,
@@ -146,6 +148,9 @@ export function momentoDaConversa(historico: Mensagem[]): "inicio" | "retorno" |
   return atual - ultima >= PAUSA_DE_RETORNO_MS ? "retorno" : "andamento";
 }
 
+const LINHA_PREVIA =
+  "Se o cliente pedir mudança na prévia que recebeu (logo maior, outra posição, outra cor), chame ajustar_previa com o pedido em uma frase. Troca de produto não é ajuste.";
+
 function loadSystemPrompt(state: ConversationState, pedidosDoCliente: PedidoDoCliente[] | null = null): string {
   const template = readFileSync(join(__dir, "prompt/system.md"), "utf-8");
   const stateForPrompt = {
@@ -172,6 +177,7 @@ function loadSystemPrompt(state: ConversationState, pedidosDoCliente: PedidoDoCl
   return template
     .replace(/\{\{ASSISTANT_NAME\}\}/g, config.assistantName)
     .replace(/\{\{STORE_NAME\}\}/g, config.storeName)
+    .replace("{{LINHA_PREVIA}}", previaAjusteLigada() ? ` ${LINHA_PREVIA}` : "")
     // Função, não string: o replace com string interpretaria $' $& $` vindos do texto do cliente
     .replace("{{ESTADO}}", () => JSON.stringify(stateForPrompt, null, 2));
 }
@@ -263,7 +269,8 @@ export async function runTurn(
   if (indisponivel) logger.log({ type: "crm_score_indisponivel" });
   const systemPrompt = loadSystemPrompt(state, pedidosDoCliente);
 
-  const llmTools = tools.map((t) => ({
+  // ajustar_previa só com PREVIA_AJUSTE=1, até o A/B (spec da prévia, D8)
+  const llmTools = tools.filter((t) => t.name !== "ajustar_previa" || previaAjusteLigada()).map((t) => ({
     name: t.name,
     description: t.description,
     input_schema: t.inputSchema,
@@ -619,6 +626,13 @@ export async function runTurn(
         if (!encaminhou && !PEDIU_A_ARTE.test(text)) text = [text, PERGUNTA_DE_DESIGN].filter(Boolean).join("\n\n");
         state.perguntasDesignNoCiclo = state.ciclo ?? 0;
         logger.log({ type: "state_change", change: "perguntas_de_design" });
+      }
+
+      // Prévia automática: o resumo do orçamento e o job de design têm a vez; a prévia sai no turno seguinte
+      if (!transferred && !pediuConfirmacao && !toolsCalled.some((t) => t.name === "encaminhar_design")) {
+        const frase = await pedirPreviaNoFimDoTurno(state, client, logger);
+        opcoes.signal?.throwIfAborted();
+        if (frase) text = [text, frase].filter(Boolean).join("\n\n");
       }
 
       logger.log({

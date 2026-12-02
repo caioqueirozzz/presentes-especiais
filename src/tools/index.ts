@@ -14,6 +14,7 @@ import { transferirHumanoSchema, transferirHumanoHandler } from "./transferirHum
 import { registrarContextoSchema, registrarContextoHandler } from "./registrarContexto.js";
 import { andamentoPedidoSchema, andamentoPedidoHandler } from "./andamentoPedido.js";
 import { iniciarNovoPedidoSchema, iniciarNovoPedidoHandler } from "./iniciarNovoPedido.js";
+import { ajustarPreviaSchema, ajustarPreviaHandler } from "./ajustarPrevia.js";
 
 /**
  * Schema da ferramenta no formato que a OpenAI aceita.
@@ -128,6 +129,14 @@ export const tools: ToolDefinition[] = [
     inputSchema: schemaDaFerramenta(transferirHumanoSchema),
     schema: transferirHumanoSchema,
     handler: transferirHumanoHandler as ToolDefinition["handler"],
+  },
+  {
+    name: "ajustar_previa",
+    description:
+      "Use quando o cliente pedir mudança na prévia da logo que ele recebeu nesta conversa (tamanho, posição, cor do produto). Não use para trocar de produto: produto novo ganha prévia própria.",
+    inputSchema: schemaDaFerramenta(ajustarPreviaSchema),
+    schema: ajustarPreviaSchema,
+    handler: ajustarPreviaHandler as ToolDefinition["handler"],
   },
 ];
 

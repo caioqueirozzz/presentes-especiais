@@ -15,8 +15,10 @@ const canal = {
   enviarTexto: vi.fn(async () => "id-texto"),
   enviarImagem: vi.fn(async () => {}),
   enviar: vi.fn(async () => {}),
+  chatIdDoTelefone: vi.fn(async (t: string) => `${t}@c.us`),
 };
 const devolverParaIa = vi.fn(async () => {});
+const enviarComoLia = vi.fn(async (): Promise<"enviada" | "atendente" | "falhou"> => "enviada");
 let arquivos: ArquivoRecebido[] = [];
 let pedidos: PedidoDesign[] = [];
 let crmFora = false;
@@ -29,7 +31,7 @@ beforeAll(async () => {
       porta: 0,
       segredo: SEGREDO,
       canal: canal as unknown as CanalWwebjs,
-      ponte: { devolverParaIa } as unknown as Ponte,
+      ponte: { devolverParaIa, enviarComoLia } as unknown as Ponte,
       lia: {} as ArmazemModoLia,
       log: () => {},
       lerArquivos: async () => arquivos,
@@ -157,5 +159,68 @@ describe("/devolver", () => {
   it("sem consumidas devolve com lista vazia", async () => {
     await post("/devolver", { telefone: "5511900000001", nota: "pagou" });
     expect(devolverParaIa).toHaveBeenCalledWith("5511900000001", "pagou", []);
+  });
+});
+
+describe("/enviar-previa", () => {
+  const valido = {
+    telefone: "5511900000001",
+    url: "http://127.0.0.1:3200/api/design/arquivo?chave=x",
+    legenda: "Prévia ilustrativa",
+    chave: "previa:p1",
+    nota: "[Prévia enviada ao cliente: Caneca, versão 1.]",
+  };
+  it("com url manda item de foto pela Lia, com a nota", async () => {
+    const r = await post("/enviar-previa", valido);
+    expect(r.status).toBe(200);
+    expect(await r.json()).toEqual({ ok: true });
+    expect(enviarComoLia).toHaveBeenCalledWith("5511900000001", "5511900000001@c.us", { imagem_url: valido.url, legenda: valido.legenda }, valido.nota);
+    expect(canal.enviarImagemParaTelefone).not.toHaveBeenCalled();
+  });
+  it("sem url manda texto", async () => {
+    await post("/enviar-previa", { ...valido, url: undefined, chave: "previa-falhou:p1" });
+    expect(enviarComoLia).toHaveBeenCalledWith("5511900000001", "5511900000001@c.us", "Prévia ilustrativa", valido.nota);
+  });
+  it("atendente → 409 atendente", async () => {
+    enviarComoLia.mockResolvedValueOnce("atendente");
+    const r = await post("/enviar-previa", { ...valido, chave: "previa:p2" });
+    expect(r.status).toBe(409);
+    expect(await r.json()).toEqual({ erro: "atendente" });
+  });
+  it("envio que não saiu → 502 e a chave fica livre", async () => {
+    enviarComoLia.mockResolvedValueOnce("falhou");
+    expect((await post("/enviar-previa", { ...valido, chave: "previa:p3" })).status).toBe(502);
+    expect((await post("/enviar-previa", { ...valido, chave: "previa:p3" })).status).toBe(200);
+  });
+  it("chave já enviada continua lembrada depois de 10 min (o worker repete quando o prazo dele acaba)", async () => {
+    const corpo = { ...valido, chave: "previa:p5" };
+    expect((await post("/enviar-previa", corpo)).status).toBe(200);
+    const agora = Date.now();
+    const relogio = vi.spyOn(Date, "now").mockReturnValue(agora + 10 * 60_000);
+    try {
+      expect((await post("/enviar-previa", corpo)).status).toBe(200);
+    } finally {
+      relogio.mockRestore();
+    }
+    expect(enviarComoLia).toHaveBeenCalledTimes(1);
+  });
+  it("mesma chave não envia duas vezes", async () => {
+    const corpo = { ...valido, chave: "previa:p4" };
+    await Promise.all([post("/enviar-previa", corpo), post("/enviar-previa", corpo)]);
+    expect(enviarComoLia).toHaveBeenCalledTimes(1);
+  });
+  it.each([
+    ["url externa http", { ...valido, url: "http://exemplo.com/a.png" }],
+    ["telefone curto", { ...valido, telefone: "123" }],
+    ["legenda longa", { ...valido, legenda: "x".repeat(1001) }],
+    ["nota longa", { ...valido, nota: "x".repeat(501) }],
+    ["sem chave", { ...valido, chave: undefined }],
+  ])("%s → 400", async (_, corpo) => {
+    expect((await post("/enviar-previa", corpo)).status).toBe(400);
+    expect(enviarComoLia).not.toHaveBeenCalled();
+  });
+  it("WhatsApp desconectado → 409", async () => {
+    estado = "RECONECTANDO";
+    expect((await post("/enviar-previa", valido)).status).toBe(409);
   });
 });
