@@ -13,7 +13,7 @@ import { lembrarDetalhado, marcaUltimaMensagemCliente, type FichaPedido } from "
 export const prepararOrcamentoSchema = z.object({
   tipo: z.enum(["PF", "PJ"]).describe("Tipo de pessoa: PF (física) ou PJ (jurídica)"),
   nome: z.string().min(2).describe("Nome do cliente ou da empresa"),
-  email: z.string().email().describe("E-mail válido do cliente"),
+  email: z.string().optional().describe("E-mail que o cliente escreveu; omita se ele ainda não deu: a estimativa sai sem ele e o e-mail é pedido junto da confirmação"),
   itens: z.array(z.object({
     subproduto_id: z.string(),
     cor: z.string().max(60).optional().describe("Cor que o cliente pediu, como aparece na lista de cores (ex.: 'Preto'); o código confere com o subproduto_id"),
@@ -206,11 +206,26 @@ export async function prepararOrcamentoHandler(
 
     // O modelo às vezes prepara de novo no turno do "pode enviar": a mesma ficha já foi vista, a confirmação vale.
     const anterior = state.fichaPedido;
+    // Sem o campo, vale o e-mail que o cliente já deu nesta conversa: o modelo omitia o do estado (replay de 02/12).
+    const email = input.email?.trim() || state.cliente.email || "";
+    // O e-mail que chega depois do resumo completa a mesma ficha (D4a de 02/12); outro e-mail é outro pedido.
+    const emailNovo = anterior !== undefined && !anterior.resumo.email && email !== "";
     const mesmoPedido =
       anterior !== undefined &&
       anterior.resumo.tipo === input.tipo &&
-      anterior.resumo.email.trim().toLowerCase() === input.email.trim().toLowerCase() &&
+      (emailNovo || anterior.resumo.email.toLowerCase() === email.toLowerCase()) &&
       chaveDosItens(anterior.resumo.itens) === chaveDosItens(itensSumario);
+
+    if (mesmoPedido && emailNovo && marcaUltimaMensagemCliente(state) !== anterior.mensagemDoResumo) {
+      anterior.resumo.email = email;
+      state.cliente.email = email;
+      return {
+        status: "ficha_ja_apresentada",
+        resumo: anterior.resumo,
+        instrucao:
+          'O cliente mandou o e-mail que faltava para enviar a estimativa que ele já viu: chame transferir_humano com motivo "orcamento_para_emitir" agora, sem mostrar o resumo de novo.',
+      };
+    }
 
     // Já mostrada e o cliente respondeu: vai à equipe a ficha que ele viu, não a reescrita (20/11 virou 2023-11-20),
     // e pedir confirmação de novo prendia o cliente num laço de "pode enviar" (conversas reais de 25/10).
@@ -228,7 +243,7 @@ export async function prepararOrcamentoHandler(
       resumo: {
         tipo: input.tipo,
         nome: input.nome,
-        email: input.email,
+        email,
         // Do número da conversa: a ficha não vai no nome de outro telefone.
         telefone: state.telefone,
         itens: itensSumario,
@@ -243,7 +258,7 @@ export async function prepararOrcamentoHandler(
     state.fichaPedido = ficha;
     state.cliente.tipo = input.tipo;
     state.cliente.nome = input.nome;
-    state.cliente.email = input.email;
+    if (email) state.cliente.email = email;
 
     return {
       status: "estimativa_pronta",
@@ -255,8 +270,9 @@ export async function prepararOrcamentoHandler(
         `Total estimado: ${reais(totalEstimado)}`,
         `_${AVISO_ESTIMATIVA}_`,
       ].join("\n"),
-      instrucao:
-        'Mostre resumo_para_cliente ao cliente exatamente como veio, sem reescrever produto, cor, valores nem o aviso, e pergunte se pode enviar para a equipe emitir o orçamento. Com a confirmação dele numa nova mensagem, chame transferir_humano com motivo "orcamento_para_emitir".',
+      instrucao: email
+        ? 'Mostre resumo_para_cliente ao cliente exatamente como veio, sem reescrever produto, cor, valores nem o aviso, e pergunte se pode enviar para a equipe emitir o orçamento. Com a confirmação dele numa nova mensagem, chame transferir_humano com motivo "orcamento_para_emitir".'
+        : "Mostre resumo_para_cliente ao cliente exatamente como veio, sem reescrever produto, cor, valores nem o aviso, e na mesma mensagem peça o e-mail para a equipe enviar o orçamento. Quando ele mandar o e-mail, chame preparar_orcamento de novo com os mesmos itens e o e-mail.",
     };
   } catch (err) {
     return { erro: translateApiError(err) };

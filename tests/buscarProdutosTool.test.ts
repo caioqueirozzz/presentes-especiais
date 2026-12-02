@@ -7,7 +7,7 @@ import {
 } from "../src/tools/buscarProdutos.js";
 import { MemoryProductIndexStore, sincronizarCatalogo } from "../src/catalogo/indice.js";
 import { MemoryOccasionTagStore } from "../src/catalogo/ocasioes.js";
-import { createInitialState } from "../src/agent/state.js";
+import { addMessage, createInitialState } from "../src/agent/state.js";
 import { ApiError, isFalhaApi, exigeTransferenciaImediata } from "../src/integrations/brindeme/errors.js";
 import { ClienteCatalogoFalso, produto, sub } from "./helpers/produtos.js";
 import { formatarAvisoTransferencia, resumoDoEstado } from "../src/api/resumoAtendente.js";
@@ -203,6 +203,38 @@ describe("buscar_produtos (ferramenta)", () => {
       expect(isFalhaApi(r)).toBe(true);
       expect(r.erro).toMatchObject({ erro: "indice_indisponivel", transferir_imediato: true, alerta: true });
       expect(r.erro.detalhes).toMatch(/sync:catalogo/);
+    });
+  });
+  describe("quantidade que o cliente não disse (SP-16 de 01/12)", () => {
+    it("número fora da mensagem do cliente: busca sem quantidade e manda perguntar", async () => {
+      addMessage(state, "user", "só squeezes pra 15/12");
+      const r = await buscar({ consulta: "squeeze", quantidade: 10 });
+      expect(r.quantidade_ignorada).toBe(10);
+      expect(r.instrucao_quantidade).toMatch(/pergunte/i);
+      expect(state.necessidade.quantidade).toBeUndefined();
+    });
+
+    it("o dia da data não vale como quantidade", async () => {
+      addMessage(state, "user", "só squeezes pra 15/12");
+      expect((await buscar({ consulta: "squeeze", quantidade: 15 })).quantidade_ignorada).toBe(15);
+    });
+
+    it("número que o cliente escreveu vale, também com ponto de milhar", async () => {
+      addMessage(state, "user", "quero 1.000 canecas pra 20/12");
+      const r = await buscar({ consulta: "caneca", quantidade: 1000 });
+      expect(r.quantidade_ignorada).toBeUndefined();
+      expect(state.necessidade.quantidade).toBe(1000);
+    });
+
+    it("quantidade de um turno anterior do pedido vale", async () => {
+      addMessage(state, "user", "100 canecas");
+      addMessage(state, "assistant", "Separei estas opções.");
+      addMessage(state, "user", "tem de outra cor?");
+      expect((await buscar({ consulta: "caneca", quantidade: 100 })).quantidade_ignorada).toBeUndefined();
+    });
+
+    it("sem mensagem do cliente no estado (chamada direta): não confere", async () => {
+      expect((await buscar({ consulta: "caneca", quantidade: 100 })).quantidade_ignorada).toBeUndefined();
     });
   });
 });

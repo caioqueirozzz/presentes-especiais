@@ -138,6 +138,8 @@ export interface ConversationState {
     quantidade?: number;
     produtos: string[];
     total_estimado?: number;
+    /** Itens da estimativa, sem preço: "igual ao último" detalha de novo para mostrar as fotos e o preço de hoje. */
+    itens?: Array<{ produto_id?: string; subproduto_id: string; nome_produto: string; cor: string; quantidade: number }>;
   }>;
   /**
    * A última transferência para uma pessoa. A pendente some ao concluir o turno; esta fica para o CRM saber o

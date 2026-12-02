@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { BrindeMeClient } from "../integrations/brindeme/client.js";
-import { discutirProduto, type ConversationState } from "../agent/state.js";
+import { discutirProduto, mensagensDoPedido, type ConversationState } from "../agent/state.js";
 import type { IndiceCatalogo, ProductIndexStore } from "../catalogo/indice.js";
 import { FileOccasionTagStore, rotuloDaOcasiao, type OccasionTagStore } from "../catalogo/ocasioes.js";
 import { recomendar, type Ajuste, type Recomendacao } from "../catalogo/recomendar.js";
@@ -267,11 +267,28 @@ function formatar(r: Recomendacao, input: BuscarProdutosInput, state: Conversati
   }
 }
 
+/**
+ * A quantidade tem de ter vindo do cliente: o modelo preenchia o campo mesmo sem número (SP-16 de 01/12, "pra 15/12"
+ * virou 10, 15 ou 100; o prompt não resolveu no replay). Vale o número solto numas mensagens do pedido, fora de data,
+ * ou o de um pedido anterior. Sem mensagem do cliente no estado (chamada direta), não confere.
+ */
+function quantidadeDoCliente(state: ConversationState, quantidade: number): boolean {
+  const doCliente = mensagensDoPedido(state).filter((m) => m.role === "user");
+  if (doCliente.length === 0) return true;
+  if (state.necessidade.quantidade === quantidade) return true;
+  if (state.pedidosAnteriores?.some((p) => p.quantidade === quantidade)) return true;
+  const solto = new RegExp(`(?<![\\d/.,])${quantidade}(?![\\d/])`);
+  return doCliente.some((m) => solto.test(m.content.replace(/(\d)\.(?=\d{3}\b)/g, "$1")));
+}
+
 export async function buscarProdutosHandler(
   input: BuscarProdutosInput,
   state: ConversationState,
   client: BrindeMeClient
 ) {
+  const ignorada = input.quantidade !== undefined && !quantidadeDoCliente(state, input.quantidade) ? input.quantidade : undefined;
+  if (ignorada !== undefined) input = { ...input, quantidade: undefined, orcamento_total: undefined };
+
   // Total sem quantidade não vira preço por unidade; é dado que falta, não busca vazia.
   if (input.orcamento_total !== undefined && input.quantidade === undefined) {
     return {
@@ -296,5 +313,11 @@ export async function buscarProdutosHandler(
     { indice: await getIndice(), tags: getTags(), client, semantica: getSemantica() }
   );
 
-  return formatar(recomendacao, input, state);
+  const saida = formatar(recomendacao, input, state);
+  if (ignorada === undefined) return saida;
+  return {
+    ...(saida as object),
+    quantidade_ignorada: ignorada,
+    instrucao_quantidade: `O cliente não disse ${ignorada} unidades: a busca rodou sem quantidade. Pergunte quantas unidades ele precisa.`,
+  };
 }

@@ -81,6 +81,13 @@ export async function transferirHumanoHandler(
         instrucao_ao_agente: "Chame preparar_orcamento antes: a equipe precisa da estimativa para emitir o orçamento.",
       };
     }
+    if (!state.fichaPedido.resumo.email) {
+      return {
+        erro: "sem_email",
+        instrucao_ao_agente:
+          "A estimativa ainda não tem o e-mail do cliente. Peça o e-mail para a equipe enviar o orçamento; quando ele mandar, chame preparar_orcamento de novo com os mesmos itens e o e-mail.",
+      };
+    }
     // A confirmação é uma mensagem do cliente DEPOIS do resumo; no mesmo turno ele nem viu o resumo.
     if (state.fichaPedido.mensagemDoResumo === marcaUltimaMensagemCliente(state)) {
       return {

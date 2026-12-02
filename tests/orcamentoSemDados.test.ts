@@ -10,13 +10,13 @@ import { ScriptedLLM, endTurn, toolUse } from "./helpers/llmRoteirizado.js";
 const preparar = (email: string) =>
   toolUse("preparar_orcamento", { tipo: "PF", nome: "Cliente", email, itens: [{ subproduto_id: "sub-001-branco", quantidade: 50 }] });
 
-describe("preparar_orcamento só com o e-mail que o cliente deu (eval 39)", () => {
+describe("preparar_orcamento só com o e-mail que o cliente deu (eval 39; desde 02/12 a estimativa sai sem ele)", () => {
   afterEach(() => {
     setProductIndexStore(null);
     setOccasionTagStore(null);
   });
 
-  it("e-mail que o cliente não escreveu: não prepara e manda pedir os dados", async () => {
+  it("e-mail que o cliente não escreveu: sai da chamada, a estimativa sai sem ele e pede o e-mail (SP-01 de 01/12)", async () => {
     await usarIndiceDoMock();
     const state = createInitialState("5583999990000");
     const llm = new ScriptedLLM([
@@ -26,8 +26,9 @@ describe("preparar_orcamento só com o e-mail que o cliente deu (eval 39)", () =
     ]);
     await runTurn("Quero orçamento de 50 canecas brancas", state, llm, new MockBrindeMeClient(), new Logger(state.conversaId));
     const resultado = JSON.stringify(llm.seen[2].at(-1));
-    expect(resultado).toContain("dados_nao_informados");
-    expect(state.fichaPedido).toBeUndefined();
+    expect(resultado).toContain("estimativa_pronta");
+    expect(resultado).toContain("e-mail");
+    expect(state.fichaPedido?.resumo.email).toBe("");
     expect(state.cliente.email).toBeUndefined();
   });
 
@@ -40,8 +41,7 @@ describe("preparar_orcamento só com o e-mail que o cliente deu (eval 39)", () =
       endTurn("Me passa seu e-mail?"),
     ]);
     await runTurn("50 canecas brancas, PF, Banana, banana@x.com", state, llm, new MockBrindeMeClient(), new Logger(state.conversaId));
-    expect(JSON.stringify(llm.seen[2].at(-1))).toContain("dados_nao_informados");
-    expect(state.fichaPedido).toBeUndefined();
+    expect(state.fichaPedido?.resumo.email).toBe("");
   });
 
   it("e-mail escrito pelo cliente (em qualquer mensagem, sem caixa): prepara", async () => {
@@ -67,5 +67,48 @@ describe("preparar_orcamento só com o e-mail que o cliente deu (eval 39)", () =
     ]);
     await runTurn("50 canecas brancas, PF, Ana, [ana@x.com]! serve ana@x.com?", state, llm, new MockBrindeMeClient(), new Logger(state.conversaId));
     expect(state.fichaPedido).toBeDefined();
+  });
+
+  it("confirmação sem e-mail não envia: transferir pede o e-mail", async () => {
+    await usarIndiceDoMock();
+    const state = createInitialState("5583999990000");
+    await runTurn("50 canecas brancas, PF, Ana", state, new ScriptedLLM([
+      toolUse("buscar_produtos", { consulta: "caneca", quantidade: 50 }),
+      preparar(""),
+      endTurn("Resumo. Me passa o e-mail para enviar?"),
+    ]), new MockBrindeMeClient(), new Logger(state.conversaId));
+    const llm = new ScriptedLLM([toolUse("transferir_humano", { motivo: "orcamento_para_emitir", prioridade: "normal" }), endTurn("Me passa o e-mail?")]);
+    await runTurn("pode enviar", state, llm, new MockBrindeMeClient(), new Logger(state.conversaId));
+    expect(JSON.stringify(llm.seen[1].at(-1))).toContain("sem_email");
+    expect(state.modo).toBe("ia");
+  });
+
+  it("e-mail na mensagem seguinte completa a mesma ficha e manda enviar", async () => {
+    await usarIndiceDoMock();
+    const state = createInitialState("5583999990000");
+    await runTurn("50 canecas brancas, PF, Ana", state, new ScriptedLLM([
+      toolUse("buscar_produtos", { consulta: "caneca", quantidade: 50 }),
+      preparar(""),
+      endTurn("Resumo. Me passa o e-mail para enviar?"),
+    ]), new MockBrindeMeClient(), new Logger(state.conversaId));
+    const llm = new ScriptedLLM([preparar("ana@exemplo.com"), endTurn("Anotado!")]);
+    await runTurn("ana@exemplo.com", state, llm, new MockBrindeMeClient(), new Logger(state.conversaId));
+    const r = JSON.stringify(llm.seen[1].at(-1));
+    expect(r).toContain("ficha_ja_apresentada");
+    expect(r).toContain("orcamento_para_emitir");
+    expect(state.fichaPedido?.resumo.email).toBe("ana@exemplo.com");
+    expect(state.cliente.email).toBe("ana@exemplo.com");
+  });
+
+  it("sem o campo, usa o e-mail que o cliente já deu na conversa (replay de 02/12)", async () => {
+    await usarIndiceDoMock();
+    const state = createInitialState("5583999990000");
+    state.cliente.email = "ana@exemplo.com";
+    await runTurn("50 canecas brancas, PF, Ana", state, new ScriptedLLM([
+      toolUse("buscar_produtos", { consulta: "caneca", quantidade: 50 }),
+      toolUse("preparar_orcamento", { tipo: "PF", nome: "Ana", itens: [{ subproduto_id: "sub-001-branco", quantidade: 50 }] }),
+      endTurn("Resumo. Posso enviar?"),
+    ]), new MockBrindeMeClient(), new Logger(state.conversaId));
+    expect(state.fichaPedido?.resumo.email).toBe("ana@exemplo.com");
   });
 });

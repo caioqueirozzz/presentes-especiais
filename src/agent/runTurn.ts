@@ -48,6 +48,19 @@ const PROMETE_TRANSFERIR =
 const COBRANCA_DE_TRANSFERENCIA =
   "[aviso do sistema, não do cliente] Sua resposta diz que vai transferir, mas transferir_humano não foi chamada e ninguém da equipe foi avisado. Se o caso é de transferência, chame transferir_humano agora com o motivo que o descreve; se não, responda ao cliente sem prometer transferência.";
 
+/** Linha que é só uma anotação entre colchetes, ou o prefixo "[Atendente]: ": o modelo copiava do histórico (SP-05 e SP-08 de 01/12). */
+const LINHA_DE_MARCADOR = /^[ \t]*\[[^\]\n]+\][ \t]*(?:\n|$)/gm;
+const PREFIXO_DE_ATENDENTE = /^[ \t]*\[Atendente\]:[ \t]*/gm;
+export function semMarcadorInterno(texto: string): string {
+  return texto.replace(LINHA_DE_MARCADOR, "").replace(PREFIXO_DE_ATENDENTE, "").replace(/\n{3,}/g, "\n\n").trim();
+}
+/** "Total estimado" é a frase do resumo de preparar_orcamento; sem a ferramenta no turno, o valor veio do histórico (SP-04 de 01/12). */
+const TOTAL_SEM_ESTIMATIVA = /total\s+estimado/i;
+const COBRANCA_DE_TOTAL =
+  "[aviso do sistema, não do cliente] Sua resposta traz um total estimado, mas preparar_orcamento não foi chamada neste turno: o valor pode estar velho ou errado. Para mostrar a estimativa, chame preparar_orcamento com os itens; sem ela, não escreva total.";
+const COBRANCA_DE_MARCADOR =
+  "[aviso do sistema, não do cliente] Sua resposta repetiu uma anotação interna da conversa (texto entre colchetes). O cliente não vê essas anotações. Responda à última mensagem do cliente.";
+
 /** Foto respondida sem ferramenta (fumaça de 28/11, eval 55): a Lia diz "registrada" e o arquivo não chega a ninguém. */
 /** Só o sucesso trata o arquivo: a recusa da registrar_arte (foto de referência, spec §12) não conta. */
 /** A resposta diz que a arte foi registrada ou enviada: sem a ferramenta, isso é falso. */
@@ -272,6 +285,8 @@ export async function runTurn(
   let falhaDeSistemaVista = false;
   let cobrouTransferencia = false;
   let cobrouArquivo = false;
+  let cobrouMarcador = false;
+  let cobrouTotal = false;
   let arquivoTratado = false;
   /** O resumo do orçamento pediu "pode enviar?": um "sim" à pergunta de design viraria a confirmação. */
   let pediuConfirmacao = false;
@@ -357,14 +372,6 @@ export async function runTurn(
               "Nenhuma ferramenta falhou: falha_sistema não se aplica. Siga o atendimento pelas ferramentas (estoque e orçamento se conferem em preparar_orcamento). Se o caso precisar mesmo de atendente, use o motivo que o descreve.",
           };
           error = "motivo_invalido";
-        } else if (toolName === "preparar_orcamento" && !emailDoCliente(state, (entrada.data as { email: string }).email)) {
-          // Sem o e-mail que o cliente escreveu, o modelo inventava nome e e-mail, e eles iam para a ficha (eval 39).
-          output = {
-            erro: "dados_nao_informados",
-            instrucao_ao_agente:
-              "O cliente ainda não informou o e-mail do orçamento. Peça a ele, numa frase, o que falta entre PF ou PJ, nome e e-mail; nunca invente. Depois chame preparar_orcamento de novo.",
-          };
-          error = "dados_nao_informados";
         } else if (toolName === "preparar_orcamento" && perguntasDeDesignLiberadas(state, score) && (await temSinalDeArte(state))) {
           // O resumo bloqueia a pergunta (D5) e o turno seguinte é o "pode enviar": sem isto ela nunca sai (fumaça de 30/11)
           output = {
@@ -373,6 +380,12 @@ export async function runTurn(
           };
           error = "pergunte_a_arte_antes";
         } else {
+          const dados = entrada.data as { email?: string };
+          if (toolName === "preparar_orcamento" && dados.email && !emailDoCliente(state, dados.email)) {
+            // E-mail que o cliente não escreveu (inventado, "", "indisponivel": eval 39 e SP-01 de 01/12) sai: a estimativa vai sem ele.
+            logger.log({ type: "state_change", change: "email_nao_informado_removido" });
+            delete dados.email;
+          }
           try {
             // Entrada já conferida: campo a mais (ex.: telefone inventado) não chega ao handler.
             const execucao = toolDef.handler(entrada.data, state, client);
@@ -407,7 +420,7 @@ export async function runTurn(
               ferramenta: toolName,
             });
           }
-        } else if (error !== "parametros_invalidos" && error !== "unknown_tool" && error !== "motivo_invalido" && error !== "dados_nao_informados" && error !== "pergunte_a_arte_antes") {
+        } else if (error !== "parametros_invalidos" && error !== "unknown_tool" && error !== "motivo_invalido" && error !== "pergunte_a_arte_antes") {
           // Erro do modelo não chega à loja: não prova que a API voltou.
           state.falhasConsecutivas = 0;
         }
@@ -509,6 +522,29 @@ export async function runTurn(
       // end_turn or max_tokens
       const textBlocks = response.content.filter((b) => b.type === "text");
       let text = textBlocks.map((b) => b.text ?? "").join("\n").trim();
+
+      if (semMarcadorInterno(text) !== text) {
+        if (!cobrouMarcador) {
+          cobrouMarcador = true;
+          logger.log({ type: "state_change", change: "marcador_interno_cobrado" });
+          messages.push({ role: "assistant", content: response.content });
+          messages.push({ role: "user", content: COBRANCA_DE_MARCADOR });
+          continue;
+        }
+        text = semMarcadorInterno(text);
+        logger.log({ type: "state_change", change: "marcador_interno_removido" });
+      }
+
+      if (TOTAL_SEM_ESTIMATIVA.test(text) && !toolsCalled.some((t) => t.name === "preparar_orcamento")) {
+        // Insistindo, a resposta segue: quem decide é o modelo, o log registra.
+        logger.log({ type: "state_change", change: cobrouTotal ? "total_sem_estimativa" : "total_sem_estimativa_cobrado" });
+        if (!cobrouTotal) {
+          cobrouTotal = true;
+          messages.push({ role: "assistant", content: response.content });
+          messages.push({ role: "user", content: COBRANCA_DE_TOTAL });
+          continue;
+        }
+      }
 
       if (!transferred && !transferenciaPendente && !cobrouTransferencia && PROMETE_TRANSFERIR.test(text)) {
         cobrouTransferencia = true;

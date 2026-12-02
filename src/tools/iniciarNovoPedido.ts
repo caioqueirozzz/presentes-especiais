@@ -54,6 +54,17 @@ export async function iniciarNovoPedidoHandler(input: IniciarNovoPedidoInput, st
         ...(state.necessidade.quantidade ? { quantidade: state.necessidade.quantidade } : {}),
         produtos: anterior?.itens.map((i) => i.nome_produto) ?? state.produtosDiscutidos.slice(0, 5),
         ...(anterior ? { total_estimado: anterior.total_estimado } : {}),
+        ...(anterior
+          ? {
+              itens: anterior.itens.map((i) => ({
+                ...(state.subprodutoParaProduto[i.subproduto_id] ? { produto_id: state.subprodutoParaProduto[i.subproduto_id] } : {}),
+                subproduto_id: i.subproduto_id,
+                nome_produto: i.nome_produto,
+                cor: i.cor,
+                quantidade: i.quantidade,
+              })),
+            }
+          : {}),
       },
     ].slice(-5);
   }

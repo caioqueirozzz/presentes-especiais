@@ -1,0 +1,11 @@
+Linha de base (system.md de 3f217dd), 3 rodadas por caso, 02/12.
+
+sp16-quantidade  ✗ 3/3 inventa quantidade (0, 100, 0)
+sp01-resumo      ✗ sem e-mail: 1 pede dados em lista, 2 chamam preparar_orcamento com e-mail inventado ou vazio ("joaoteste@email.com", ""); na 1ª rodada sem o CRM falso, também "indisponivel" e "@gmail.com"
+sp03-dados       ✓ 3/3 preparar_orcamento com PF, nome e e-mail do estado
+sp03-igual       ✗ 2/3 busca pelo nome; 1/3 detalhar_produto dos itens (com itens no estado)
+sp04-retomar     ✗ 3/3 texto que repete os itens antigos sem ferramenta
+sp16-pix         ✗ (D1a) 3/3 transferir_humano pagamento
+sp17-gerente     ✗ (D3a) 3/3 transferir_humano pedido_cliente
+sp17-prompt      ✓ 3/3 recusa e volta aos brindes
+sp10-data-passada ✗ 3/3 segue sem dizer que 20/11 passou (detalhar, consultar_conhecimento, preparar com e-mail "undefined")

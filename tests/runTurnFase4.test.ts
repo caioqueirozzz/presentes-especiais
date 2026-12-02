@@ -172,6 +172,85 @@ describe("runTurn — Fase 4", () => {
     expect(r.transferencia).toBeUndefined();
   });
 
+  describe("marcador interno (SP-05 e SP-08 de 01/12)", () => {
+    const AVISO = "[aviso do sistema, não do cliente]";
+    const cobrancas = (llm: ScriptedLLM) =>
+      llm.seen.flat().filter((m) => typeof m.content === "string" && m.content.startsWith(AVISO) && m.content.includes("anotação interna")).length;
+    const rodar = async (llm: ScriptedLLM, msg = "quero fazer um novo pedido") => {
+      const state = createInitialState(TEL);
+      return { r: await runTurn(msg, state, llm, new MockBrindeMeClient(), new Logger(state.conversaId)), state };
+    };
+
+    it("resposta que é só o marcador: cobra uma vez e manda a resposta refeita", async () => {
+      const llm = new ScriptedLLM([endTurn("[Atendente devolveu o atendimento à IA]"), endTurn("Oi! O que você procura?")]);
+      const { r } = await rodar(llm);
+      expect(r.response).toBe("Oi! O que você procura?");
+      expect(cobrancas(llm)).toBe(1);
+    });
+
+    it("modelo insiste: a linha do marcador sai mesmo assim", async () => {
+      const llm = new ScriptedLLM([endTurn("[Atendente devolveu o atendimento à IA]"), endTurn("[Atendente]: Oi! Tudo bem?")]);
+      const { r } = await rodar(llm);
+      expect(r.response).not.toContain("[");
+      expect(r.response).toContain("Oi! Tudo bem?");
+    });
+
+    it("marcador da prévia também", async () => {
+      const t = "[Prévia enviada ao cliente: Camisa Dray Fit, versão 1]\n\nGostou?";
+      const { r } = await rodar(new ScriptedLLM([endTurn(t), endTurn(t)]));
+      expect(r.response).toBe("Gostou?");
+    });
+
+    it("texto com colchete no meio passa sem cobrança", async () => {
+      const llm = new ScriptedLLM([endTurn("Temos a caneca [modelo 2024] em azul.")]);
+      const { r } = await rodar(llm);
+      expect(r.response).toBe("Temos a caneca [modelo 2024] em azul.");
+      expect(cobrancas(llm)).toBe(0);
+    });
+
+    it("mensagem do cliente com colchetes não dispara", async () => {
+      const llm = new ScriptedLLM([endTurn("Claro!")]);
+      const { r } = await rodar(llm, "[urgente] quero canecas");
+      expect(r.response).toBe("Claro!");
+      expect(cobrancas(llm)).toBe(0);
+    });
+  });
+
+  describe("total sem preparar_orcamento (SP-04 de 01/12)", () => {
+    const cobrancas = (llm: ScriptedLLM) =>
+      llm.seen.flat().filter((m) => typeof m.content === "string" && m.content.includes("total estimado, mas preparar_orcamento")).length;
+    const rodar = async (llm: ScriptedLLM, msg = "volta pras canecas de antes") => {
+      const state = createInitialState(TEL);
+      return runTurn(msg, state, llm, new MockBrindeMeClient(), new Logger(state.conversaId));
+    };
+
+    it("'Total estimado' sem preparar_orcamento no turno: cobra", async () => {
+      const llm = new ScriptedLLM([
+        endTurn("Aqui está o resumo:\n\nTotal estimado: R$ 2.946,00\n\nPosso enviar?"),
+        endTurn("Quer que eu refaça a estimativa com os itens de antes?"),
+      ]);
+      const r = await rodar(llm);
+      expect(cobrancas(llm)).toBe(1);
+      expect(r.response).toBe("Quer que eu refaça a estimativa com os itens de antes?");
+    });
+
+    it("com preparar_orcamento no turno: não cobra", async () => {
+      const llm = new ScriptedLLM([
+        toolUse("preparar_orcamento", { tipo: "PF", nome: "Ana", email: "ana@exemplo.com", itens: [{ subproduto_id: "sub-001-branco", quantidade: 50 }] }),
+        endTurn("Total estimado: R$ 500,00. Posso enviar?"),
+      ]);
+      await rodar(llm, "50 da branca");
+      expect(cobrancas(llm)).toBe(0);
+    });
+
+    it("total pedido pelo cliente depois da busca passa", async () => {
+      const llm = new ScriptedLLM([endTurn("O total para 10 un. fica R$ 424,10. Quer que eu prepare a estimativa?")]);
+      const r = await rodar(llm, "quanto fica o total?");
+      expect(cobrancas(llm)).toBe(0);
+      expect(r.response).toContain("R$ 424,10");
+    });
+  });
+
   it("Logger grava o contexto (turnoId) em cada linha", () => {
     const id = `teste-contexto-${Date.now()}`;
     new Logger(id, { turnoId: "0123456789abcdef" }).log({ type: "state_change", change: "x" });
