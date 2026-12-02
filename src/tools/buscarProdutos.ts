@@ -89,7 +89,7 @@ const ROTULO_MOTIVO: Record<MotivoInelegivel, string> = {
 };
 
 const INSTRUCAO_CARTOES =
-  'Os cartões (foto, nome, cores, preço e condição para mais unidades) já vão ao cliente antes da sua mensagem. Não copie nem redigite o cartão (nome, cores, preço por unidade, condição, foto). total_se_o_cliente_perguntar: não cite; diga só se ele perguntar o total. Se o cliente pediu orçamento e já deu produto, cor, quantidade e os dados (PF ou PJ, nome e e-mail), chame preparar_orcamento agora com o subproduto_id dessa cor; faltando dado, peça, nunca invente. Senão, apresente em uma frase e pergunte qual agrada ou qual cor. Cartão com "Valor a confirmar com a equipe": se o cliente quiser fechar esse produto, transfira com transferir_humano.';
+  'Os cartões (foto, nome, cores, preço e condição para mais unidades) já vão ao cliente antes da sua mensagem. Não copie nem redigite o cartão (nome, cores, preço por unidade, condição, foto). total_se_o_cliente_perguntar: não cite; diga só se ele perguntar o total. Se o cliente pediu orçamento e já deu produto, cor, quantidade, PF ou PJ e nome, chame preparar_orcamento agora com o subproduto_id dessa cor (o e-mail pode faltar: a estimativa sai sem ele e você pede junto); faltando PF ou PJ ou nome, peça, nunca invente. Senão, apresente em uma frase e pergunte qual agrada ou qual cor. Cartão com "Valor a confirmar com a equipe": se o cliente quiser fechar esse produto, transfira com transferir_humano.';
 
 function explicar(eliminadosPor: Partial<Record<MotivoInelegivel, number>>): string {
   const partes = (Object.keys(ROTULO_MOTIVO) as MotivoInelegivel[])
