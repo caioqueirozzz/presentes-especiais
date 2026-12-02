@@ -64,7 +64,7 @@ export async function salvarAsset(
   tx: Executor,
   jobId: string,
   tipoAsset: string,
-  img: { bytes: Buffer; nome?: string; tipo: TipoArquivo; sha256?: string },
+  img: { bytes: Buffer; nome?: string; tipo: TipoArquivo; sha256?: string; meta?: Record<string, unknown> },
   versao = 1
 ): Promise<string> {
   const chave = `design/${jobId}/${tipoAsset.toLowerCase().replace("_", "-")}-${randomUUID()}.${EXTENSAO[img.tipo]}`;
@@ -76,7 +76,7 @@ export async function salvarAsset(
     chave,
     MIME[img.tipo],
     img.bytes.length,
-    JSON.stringify({ ...(img.nome ? { nome: img.nome } : {}), ...(img.sha256 ? { sha256: img.sha256 } : {}) }),
+    JSON.stringify({ ...img.meta, ...(img.nome ? { nome: img.nome } : {}), ...(img.sha256 ? { sha256: img.sha256 } : {}) }),
     versao,
   ]);
   return chave;
@@ -494,7 +494,31 @@ export async function assumir(jobId: string, designerId: string): Promise<void> 
   });
 }
 
-export type AssetDetalhe = { id: string; tipo: string; mime: string | null; versao: number; nome: string | null; url: string; download: boolean; created_at: string };
+/** meta de um asset SVG gravado pelo worker da vetorização (lib/designIa/vetorizacao.ts) */
+export type MetaVetor = {
+  origem: "elemento" | "imagem_inteira";
+  texto: string;
+  tipo_elemento: string;
+  nota: number;
+  classe: "A" | "B" | "C";
+  cores: string[];
+  caminhos: number;
+  ocorrencias: number;
+  recorte_px: [number, number];
+  original: string;
+  nome: string;
+};
+export type AssetDetalhe = {
+  id: string;
+  tipo: string;
+  mime: string | null;
+  versao: number;
+  nome: string | null;
+  url: string;
+  download: boolean;
+  created_at: string;
+  vetor?: MetaVetor;
+};
 
 export async function detalharJob(jobId: string) {
   const job = await one<Record<string, unknown> & { id: string; lead_id: string; stage: Etapa }>(
@@ -528,9 +552,10 @@ export async function detalharJob(jobId: string) {
       versao: a.versao,
       nome: a.meta?.nome ?? null,
       created_at: a.created_at,
-      url: await armazem().urlTemporaria(a.arquivo),
+      url: await armazem().urlTemporaria(a.arquivo, 600, a.tipo === "SVG" ? a.meta?.nome : undefined),
       // SVG pode carregar script e PDF não cabe num <img>: os dois só como download
       download: a.mime !== "image/png" && a.mime !== "image/jpeg" && a.mime !== "image/webp",
+      ...(a.tipo === "SVG" ? { vetor: a.meta as unknown as MetaVetor } : {}),
     }))
   );
   return { job, assets: comUrl, eventos, mensagens };

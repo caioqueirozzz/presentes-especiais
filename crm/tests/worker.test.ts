@@ -26,6 +26,9 @@ type Job = {
   ficha: Record<string, unknown>;
   briefing: string | null;
   designer_id: string | null;
+  vetor_status: string | null;
+  vetor_rodada: number;
+  vetor_tentativas: number;
 };
 const ler = (id: string) => one<Job>("SELECT * FROM design_jobs WHERE id = $1", [id]);
 const eventos = (id: string) => query<{ tipo: string; dados: Record<string, unknown> }>("SELECT tipo, dados FROM design_events WHERE job_id = $1 ORDER BY created_at, id", [id]);
@@ -174,6 +177,26 @@ describe("worker do kit de partida", () => {
     expect(texto).not.toContain("canecas");
   });
 
+  it("ficha OK põe a vetorização em PENDENTE", async () => {
+    const { jobId } = await jobComImagem();
+    await processarJob((await pegarProximo())!, { fetchFn: ok() });
+    expect(await ler(jobId)).toMatchObject({ vetor_status: "PENDENTE", vetor_rodada: 1, vetor_tentativas: 0 });
+  });
+
+  it("ficha FALHOU também põe a vetorização em PENDENTE", async () => {
+    const { jobId } = await jobComImagem();
+    expect(await processarJob((await pegarProximo())!, { fetchFn: status(401) })).toBe("falhou");
+    expect(await ler(jobId)).toMatchObject({ vetor_status: "PENDENTE", vetor_rodada: 1 });
+  });
+
+  it("reprocessar sobe a rodada da vetorização", async () => {
+    const { jobId } = await jobComImagem();
+    await processarJob((await pegarProximo())!, { fetchFn: ok() });
+    await mudarEtapa(jobId, "PROCESSANDO_IA", null);
+    await processarJob((await pegarProximo())!, { fetchFn: ok() });
+    expect(await ler(jobId)).toMatchObject({ vetor_status: "PENDENTE", vetor_rodada: 2, vetor_tentativas: 0 });
+  });
+
   it("job só com PDF vai para a fila sem imagem, sem chamar a OpenAI", async () => {
     await criarUsuario({ role: "DESIGNER" });
     const leadId = await criarLead();
@@ -187,5 +210,6 @@ describe("worker do kit de partida", () => {
     expect(await processarJob((await pegarProximo())!, { fetchFn })).toBe("ok");
     expect(await ler(jobId)).toMatchObject({ stage: "NA_FILA", ia_status: "SEM_IMAGEM" });
     expect(chamou).toBe(false);
+    expect(await ler(jobId)).toMatchObject({ vetor_status: null, vetor_rodada: 0 });
   });
 });

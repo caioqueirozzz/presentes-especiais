@@ -2,7 +2,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { query } from "@/lib/db";
+import { query, transaction } from "@/lib/db";
 import {
   DesignError,
   abrirOuAnexar,
@@ -13,6 +13,7 @@ import {
   jobDoUsuario,
   ligarConversaComDesigner,
   listarJobs,
+  salvarAsset,
 } from "@/lib/design";
 import { criarLead, criarUsuario, limparBanco } from "./banco";
 
@@ -175,5 +176,18 @@ describe("detalharJob", () => {
     expect((await jobAbertoDoLead(lead))?.id).toBe(jobId);
     await query("UPDATE design_jobs SET stage = 'CANCELADO' WHERE id = $1", [jobId]);
     expect(await jobAbertoDoLead(lead)).toBeNull();
+  });
+});
+
+describe("detalharJob e os vetores", () => {
+  it("devolve o meta do SVG em vetor; ORIGINAL não tem vetor", async () => {
+    const leadId = await criarLead();
+    const { jobId } = await abrirOuAnexar({ leadId, origem: "VENDEDOR", imagens: [PNG] });
+    await transaction((tx) => salvarAsset(tx, jobId, "SVG", { ...SVG, tipo: "svg", meta: { nota: 80, classe: "A", origem: "elemento" } }, 1));
+    const { assets } = await detalharJob(jobId);
+    const vetor = assets.find((a) => a.tipo === "SVG")!;
+    expect(vetor.vetor).toMatchObject({ nota: 80, classe: "A", origem: "elemento" });
+    expect(vetor.download).toBe(true);
+    expect(assets.find((a) => a.tipo === "ORIGINAL")!.vetor).toBeUndefined();
   });
 });

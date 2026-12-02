@@ -34,7 +34,7 @@ from sklearn.cluster import MiniBatchKMeans
 from vetorizar import abrir, limpar, tracar
 
 SAIDA = RAIZ / "saida-v2"
-DISPOSITIVO = "mps" if torch.backends.mps.is_available() else "cpu"
+DISPOSITIVO = "cuda" if torch.cuda.is_available() else "mps" if torch.backends.mps.is_available() else "cpu"
 LADO_ANALISE = 1024  # detecção roda numa cópia menor; as caixas voltam para o tamanho original
 
 
