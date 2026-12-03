@@ -568,8 +568,12 @@ export async function detalharJob(jobId: string) {
   return { job, assets: comUrl, eventos, mensagens };
 }
 
-export async function jobAbertoDoLead(leadId: string): Promise<{ id: string; stage: Etapa } | null> {
-  return one<{ id: string; stage: Etapa }>("SELECT id, stage FROM design_jobs WHERE lead_id = $1 AND stage NOT IN ('APROVADO','CANCELADO')", [leadId]);
+/** Jobs abertos do lead, um por pedido, do mais antigo ao mais novo */
+export async function jobsAbertosDoLead(leadId: string): Promise<{ id: string; stage: Etapa }[]> {
+  return query<{ id: string; stage: Etapa }>(
+    "SELECT id, stage FROM design_jobs WHERE lead_id = $1 AND stage NOT IN ('APROVADO','CANCELADO') ORDER BY created_at, id",
+    [leadId]
+  );
 }
 
 /**
