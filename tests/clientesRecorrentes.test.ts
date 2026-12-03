@@ -181,6 +181,17 @@ describe("cliente_da_loja no prompt", () => {
       expect(system).toContain('"ja_cliente": true');
       expect(system).toContain("PED-0004");
     });
+
+    it("pedido novo já enviado à equipe não está mais em qualificação: o próximo 'novo pedido' abre outro (dogfooding 03/12)", async () => {
+      setBuscarHistoricoCliente(async () => []);
+      let system = "";
+      const llm = { async chat(p: { system: string }) { system = p.system; return endTurn("Bora!"); } } as unknown as LLMProvider;
+      const state = createInitialState("5583999990000");
+      state.novoPedidoIniciadoEm = "2026-12-03T03:50:56.393Z";
+      state.orcamentoEnviado = { tipo: "PF", nome: "Ana", itens: [], total_estimado: 100 } as never;
+      await runTurn("quero fazer um novo pedido", state, llm, new MockBrindeMeClient(), new Logger("t-novo"));
+      expect(system).toContain('"novo_pedido_em_qualificacao": false');
+    });
   });
 });
 

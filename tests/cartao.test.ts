@@ -162,4 +162,9 @@ describe("semRepetirCartoes: título que ficou sem conteúdo (fumaça de 30/11)"
     const texto = "### Descrição:\nCamisa em dry fit com proteção solar.";
     expect(semRepetirCartoes(texto)).toBe(texto);
   });
+
+  it("tira a foto em markdown que o modelo copia do detalhar: no WhatsApp virava tópico vazio (SP-28 de 03/12)", () => {
+    const texto = "Aqui estão:\n\n   - Capacidade: até 340 mL\n   - ![Imagem 1](https://cdn.exemplo.com/a.webp)\n   - ![Imagem 2](https://cdn.exemplo.com/b.webp)\n\nVamos seguir?";
+    expect(semRepetirCartoes(texto)).toBe("Aqui estão:\n\n   - Capacidade: até 340 mL\n\nVamos seguir?");
+  });
 });

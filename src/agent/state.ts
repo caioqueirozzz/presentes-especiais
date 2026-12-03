@@ -103,6 +103,8 @@ export interface ConversationState {
   ultimasOpcoes?: Array<{ id: string; nome: string; cores?: CorDoProduto[] }>;
   /** Marca da última mensagem do cliente quando a lista foi mostrada: a escolha tem de vir depois dela. */
   ultimasOpcoesApos?: string;
+  /** Última recusa por escolha_nao_informada: os itens e a mensagem do cliente daquele turno. */
+  escolhaRecusada?: { itens: string; mensagem: string };
   /** Os últimos de detalhar_produto, o mais recente primeiro: sem isto o subproduto_id da cor some no turno seguinte. */
   produtosDetalhados?: ProdutoDetalhado[];
   /**

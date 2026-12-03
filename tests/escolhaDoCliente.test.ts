@@ -4,6 +4,9 @@ import { addMessage, createInitialState, marcaUltimaMensagemCliente } from "../s
 import { MockBrindeMeClient } from "../src/integrations/brindeme/mockClient.js";
 import { Logger } from "../src/logging/logger.js";
 import { ScriptedLLM, endTurn, toolUse } from "./helpers/llmRoteirizado.js";
+import { buscarProdutosHandler } from "../src/tools/buscarProdutos.js";
+import { iniciarNovoPedidoHandler } from "../src/tools/iniciarNovoPedido.js";
+import { usarIndiceDoMock } from "./helpers/catalogo.js";
 
 const preparar = (escolha?: string) =>
   toolUse("preparar_orcamento", {
@@ -53,10 +56,56 @@ describe("estimativa só com o produto que o cliente escolheu (SP-21 de 02/12)",
     expect(s.fichaPedido?.resumo.itens[0].subproduto_id).toBe("sub-001-branco");
   });
 
+  it("escolha parafraseada pelo modelo (a maioria das palavras do cliente): estima (SP-21 de 03/12)", async () => {
+    const s = comDuasOpcoes();
+    await turno(s, "quero a caneca de vidro com fosco", new ScriptedLLM([preparar("Quero a caneca de vidro com efeito fosco."), endTurn("Resumo.")]));
+    expect(s.fichaPedido).toBeDefined();
+  });
+
+  it("recusada uma vez, o mesmo item no turno seguinte passa: a trava não prende em loop (SP-21 de 03/12)", async () => {
+    const s = comDuasOpcoes();
+    await turno(s, "quero a de vidro fosco", new ScriptedLLM([preparar(), endTurn("Confirma a de vidro fosco?")]));
+    expect(s.fichaPedido).toBeUndefined();
+    await turno(s, "sim", new ScriptedLLM([preparar(), endTurn("Resumo.")]));
+    expect(s.fichaPedido).toBeDefined();
+  });
+
+  it("recusada num palpite, a resposta seguinte do cliente passa com outro item: não prende em loop (SP-29 de 03/12)", async () => {
+    const s = comDuasOpcoes();
+    s.ultimasOpcoes![1].cores = [{ subproduto_id: "sub-002-prata", cor: "Prata" }];
+    s.subprodutoParaProduto["sub-002-prata"] = "prod-002";
+    await turno(s, "PF, Carla Teste", new ScriptedLLM([preparar(), endTurn("Qual das duas?")]));
+    expect(s.fichaPedido).toBeUndefined();
+    const outra = toolUse("preparar_orcamento", { tipo: "PF", nome: "Ana", itens: [{ subproduto_id: "sub-002-prata", quantidade: 50 }] });
+    await turno(s, "a segunda", new ScriptedLLM([outra, endTurn("Resumo.")]));
+    expect(s.fichaPedido?.resumo.itens[0].subproduto_id).toBe("sub-002-prata");
+  });
+
+  it("recusada, repetir o mesmo item no mesmo turno continua recusado", async () => {
+    const s = comDuasOpcoes();
+    const llm = new ScriptedLLM([preparar(), preparar(), endTurn("Qual das duas?")]);
+    await turno(s, "me passa o orçamento", llm);
+    expect(JSON.stringify(llm.seen[2].at(-1))).toContain("escolha_nao_informada");
+    expect(s.fichaPedido).toBeUndefined();
+  });
+
   it("uma opção só: estima sem citar a escolha", async () => {
     const s = comDuasOpcoes();
     s.ultimasOpcoes = s.ultimasOpcoes!.slice(0, 1);
     await turno(s, "me passa o orçamento", new ScriptedLLM([preparar(), endTurn("Resumo.")]));
     expect(s.fichaPedido).toBeDefined();
+  });
+
+  it("recusa de uma lista antiga não libera a lista nova nem o pedido novo (dogfooding 03/12: a logo sozinha estimou)", async () => {
+    await usarIndiceDoMock();
+    const s = comDuasOpcoes();
+    await turno(s, "me passa o orçamento", new ScriptedLLM([preparar(), endTurn("Qual das duas?")]));
+    expect(s.escolhaRecusada).toBeDefined();
+    await buscarProdutosHandler({ consulta: "caneca", quantidade: 50 }, s, new MockBrindeMeClient());
+    expect(s.escolhaRecusada).toBeUndefined();
+
+    s.escolhaRecusada = { itens: "x", mensagem: "y" };
+    await iniciarNovoPedidoHandler({}, s, new MockBrindeMeClient());
+    expect(s.escolhaRecusada).toBeUndefined();
   });
 });

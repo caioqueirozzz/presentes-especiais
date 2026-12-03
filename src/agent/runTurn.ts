@@ -4,7 +4,7 @@ import { join, dirname } from "path";
 import { fileURLToPath } from "url";
 import type { LLMProvider, LLMMessage } from "../llm/types.js";
 import type { ConversationState, Mensagem } from "./state.js";
-import { addMessage, marcaDaMensagem, mensagensDoPedido } from "./state.js";
+import { addMessage, marcaDaMensagem, marcaUltimaMensagemCliente, mensagensDoPedido } from "./state.js";
 import { tools, toolMap } from "../tools/index.js";
 import type { BrindeMeClient } from "../integrations/brindeme/client.js";
 import { Logger } from "../logging/logger.js";
@@ -171,7 +171,8 @@ function loadSystemPrompt(state: ConversationState, pedidosDoCliente: PedidoDoCl
     // Memória: o cliente que volta depois do orçamento não é tratado como conversa nova.
     orcamento_ja_enviado_a_equipe: state.orcamentoEnviado,
     // Pedidos no quadro do CRM: diz se é cliente que voltou e separa os pedidos dele do pedido novo
-    cliente_da_loja: clienteDaLoja(pedidosDoCliente, state.novoPedidoIniciadoEm),
+    // Enviado à equipe, o pedido novo saiu da qualificação: sem isto o modelo não abria o próximo
+    cliente_da_loja: clienteDaLoja(pedidosDoCliente, state.orcamentoEnviado ? undefined : state.novoPedidoIniciadoEm),
     pedidos_anteriores_nesta_conversa: state.pedidosAnteriores,
   };
 
@@ -232,18 +233,30 @@ function nomeDoCliente(state: ConversationState, nome: string): boolean {
 /**
  * Com mais de uma opção na tela, a estimativa de uma delas precisa citar o que o cliente escreveu depois da lista
  * (SP-21 de 02/12: com 3 canecas mostradas, a Lia estimava a primeira quando o cliente só deu o nome).
+ * Vale a paráfrase (a maioria das palavras numa mensagem dele) e, recusado uma vez, o mesmo item no turno seguinte
+ * passa: com o trecho exato a Lia ficou pedindo confirmação em loop (SP-21 de 03/12).
  */
 function escolhaDoCliente(state: ConversationState, dados: { itens: { subproduto_id: string }[]; escolha_do_cliente?: string }): boolean {
   const opcoes = state.ultimasOpcoes ?? [];
   if (opcoes.length < 2) return true;
   const daLista = dados.itens.some((i) => opcoes.some((o) => o.cores?.some((c) => c.subproduto_id === i.subproduto_id)));
   if (!daLista) return true;
+  const recusa = state.escolhaRecusada;
+  // Recusada, a Lia perguntou qual: a resposta seguinte do cliente passa, mesmo com outro item (a recusa podia ser um palpite)
+  if (recusa && recusa.mensagem !== marcaUltimaMensagemCliente(state)) return true;
   const escolha = normalizado(dados.escolha_do_cliente ?? "");
   if (escolha.trim().length < 2) return false;
+  const ditas = palavras(escolha);
   const doCliente = state.historico.filter((m) => m.role === "user");
   const lista = doCliente.map((m) => marcaDaMensagem(m.content)).lastIndexOf(state.ultimasOpcoesApos ?? "");
-  return doCliente.slice(lista + 1).some((m) => normalizado(m.content).includes(escolha));
+  return doCliente.slice(lista + 1).some((m) => {
+    if (!ditas.length) return normalizado(m.content).includes(escolha);
+    const naMensagem = new Set(palavras(m.content));
+    return ditas.filter((p) => naMensagem.has(p)).length / ditas.length >= 0.6;
+  });
 }
+
+const palavras = (t: string) => normalizado(t).trim().split(" ").filter((p) => p.length >= 3);
 
 const chaveDaEntrada = (dados: unknown) =>
   JSON.stringify(((dados as { itens?: { subproduto_id: string; quantidade: number }[] } | undefined)?.itens ?? []).map((i) => `${i.subproduto_id}:${i.quantidade}`).sort());
@@ -428,10 +441,11 @@ export async function runTurn(
           };
           error = "uma_estimativa_por_vez";
         } else if (toolName === "preparar_orcamento" && !escolhaDoCliente(state, entrada.data as Parameters<typeof escolhaDoCliente>[1])) {
+          state.escolhaRecusada = { itens: chaveDaEntrada(entrada.data), mensagem: marcaUltimaMensagemCliente(state) };
           output = {
             erro: "escolha_nao_informada",
             instrucao_ao_agente:
-              "O cliente ainda não escolheu entre as opções mostradas (pedir o produto, mandar a logo, dar o nome ou pedir o orçamento não é escolher). Pergunte qual das opções ele quer; quando ele responder, chame preparar_orcamento de novo com escolha_do_cliente = o trecho em que ele escolheu.",
+              "Falta escolha_do_cliente: o trecho, nas palavras do cliente, em que ele escolheu uma das opções mostradas. Se a mensagem dele já aponta uma opção, chame preparar_orcamento de novo agora com esse trecho, sem perguntar. Se ele ainda não escolheu (pedir o produto, mandar a logo, dar o nome ou pedir o orçamento não é escolher), pergunte qual das opções ele quer.",
           };
           error = "escolha_nao_informada";
         } else if (toolName === "preparar_orcamento" && !nomeDoCliente(state, (entrada.data as { nome: string }).nome)) {

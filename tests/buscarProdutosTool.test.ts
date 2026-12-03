@@ -45,6 +45,17 @@ describe("buscar_produtos (ferramenta)", () => {
   const buscar = (input: Parameters<typeof buscarProdutosHandler>[0]) =>
     buscarProdutosHandler(input, state, client) as Promise<Saida>;
 
+  it("busca depois do orçamento enviado à equipe abre o pedido novo: a prévia não sai no produto antigo (SP-23 de 03/12)", async () => {
+    state.orcamentoEnviado = { tipo: "PF", nome: "Ana", itens: [], total_estimado: 100 } as never;
+    state.artes = [{ ref: "arte-velha", arquivo: "data/artes/x/velha.jpg" }] as never;
+    addMessage(state, "user", "30 squeezes e 50 canecas pra 20/12");
+    await buscar({ consulta: "caneca", quantidade: 50 });
+    expect(state.orcamentoEnviado).toBeUndefined();
+    expect(state.artes).toEqual([]);
+    expect(state.ciclo).toBe(1);
+    expect(state.necessidade.quantidade).toBe(50);
+  });
+
   it("com quantidade: preço da faixa, total estimado e cores", async () => {
     const r = await buscar({ consulta: "caneca", quantidade: 100 });
     expect(r.resultado).toBe("produtos_encontrados");
@@ -231,6 +242,12 @@ describe("buscar_produtos (ferramenta)", () => {
       addMessage(state, "assistant", "Separei estas opções.");
       addMessage(state, "user", "tem de outra cor?");
       expect((await buscar({ consulta: "caneca", quantidade: 100 })).quantidade_ignorada).toBeUndefined();
+    });
+
+    it("a quantidade de um pedido anterior não vale no pedido novo (SP-30 de 03/12: 'umas canecas' virou 50)", async () => {
+      state.pedidosAnteriores = [{ encerrado_em: "2026-12-03T05:00:00.000Z", quantidade: 50, produtos: ["Caneca"] }];
+      addMessage(state, "user", "quero umas canecas com minha logo");
+      expect((await buscar({ consulta: "caneca", quantidade: 50 })).quantidade_ignorada).toBe(50);
     });
 
     it("sem mensagem do cliente no estado (chamada direta): não confere", async () => {

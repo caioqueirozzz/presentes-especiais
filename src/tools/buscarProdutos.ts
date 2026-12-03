@@ -9,6 +9,7 @@ import { cotou, guardarCotacoes, type Cotacao } from "../catalogo/cotacao.js";
 import { montarCartao } from "./cartao.js";
 import { arredondar } from "../integrations/brindeme/mappers.js";
 import { MotorSemantico } from "../catalogo/semantica.js";
+import { iniciarNovoPedidoHandler } from "./iniciarNovoPedido.js";
 
 export const buscarProdutosSchema = z.object({
   consulta: z
@@ -199,6 +200,7 @@ function formatar(r: Recomendacao, input: BuscarProdutosInput, state: Conversati
       }
       // Com as cores: o turno seguinte ("aceito", "pode ser essa") precisa do subproduto_id, não do id do produto (#28).
       state.ultimasOpcoesApos = marcaUltimaMensagemCliente(state);
+      state.escolhaRecusada = undefined; // a recusa valia para a lista anterior
       state.ultimasOpcoes = r.itens.map(({ produto, oferta }) => ({
         id: produto.id,
         nome: produto.nome,
@@ -271,13 +273,13 @@ function formatar(r: Recomendacao, input: BuscarProdutosInput, state: Conversati
 /**
  * A quantidade tem de ter vindo do cliente: o modelo preenchia o campo mesmo sem número (SP-16 de 01/12, "pra 15/12"
  * virou 10, 15 ou 100; o prompt não resolveu no replay). Vale o número solto numas mensagens do pedido, fora de data,
- * ou o de um pedido anterior. Sem mensagem do cliente no estado (chamada direta), não confere.
+ * ou a já apurada. A de um pedido anterior não vale: "umas canecas" virava a quantidade do último (SP-30 de 03/12);
+ * "igual ao último" vai por detalhar_produto. Sem mensagem do cliente no estado (chamada direta), não confere.
  */
 function quantidadeDoCliente(state: ConversationState, quantidade: number): boolean {
   const doCliente = mensagensDoPedido(state).filter((m) => m.role === "user");
   if (doCliente.length === 0) return true;
   if (state.necessidade.quantidade === quantidade) return true;
-  if (state.pedidosAnteriores?.some((p) => p.quantidade === quantidade)) return true;
   const solto = new RegExp(`(?<![\\d/.,])${quantidade}(?![\\d/])`);
   return doCliente.some((m) => solto.test(m.content.replace(/(\d)\.(?=\d{3}\b)/g, "$1")));
 }
@@ -287,6 +289,9 @@ export async function buscarProdutosHandler(
   state: ConversationState,
   client: BrindeMeClient
 ) {
+  // Orçamento já com a equipe e o modelo busca de novo: é outro pedido, mesmo sem iniciar_novo_pedido (SP-23 de 03/12,
+  // a prévia saía no produto do pedido anterior)
+  if (state.orcamentoEnviado) await iniciarNovoPedidoHandler({}, state, client);
   const ignorada = input.quantidade !== undefined && !quantidadeDoCliente(state, input.quantidade) ? input.quantidade : undefined;
   if (ignorada !== undefined) input = { ...input, quantidade: undefined, orcamento_total: undefined };
 

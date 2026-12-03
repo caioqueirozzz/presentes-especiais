@@ -92,6 +92,8 @@ const TOPICO_DE_PRODUTO = /^\s*(?:[-•·]|\d+[.)])\s*(?:\*{1,2}[^*\n]+\*{1,2}\s
 /** Linhas da legenda copiadas do histórico: título sozinho em negrito e o preço "R$ X/un". */
 const LINHA_DE_LEGENDA = /^\s*\*{1,2}[^*\n]+\*{1,2}\s*$|\/un\b/i;
 export const SO_PERGUNTA = "Qual dessas opções te agrada?";
+/** Foto em markdown ("- ![Imagem 1](url)"): o WhatsApp não mostra e sobrava o tópico vazio (SP-28 de 03/12). */
+const IMAGEM_MARKDOWN = /^\s*(?:[-•·*]|\d+[.)])?\s*!\[[^\]\n]*\]\([^)\n]*\)\s*$/;
 /** Título markdown ("### Valor:") ou rótulo sozinho em negrito ("**Valor:**"). */
 const TITULO = /^\s*(?:#{1,6}\s+.+|\*{1,2}[^*\n]+:\s*\*{1,2})\s*$/;
 
@@ -103,7 +105,7 @@ export function semRepetirCartoes(texto: string): string {
   // Resposta vazia é falha do modelo e tem tratamento próprio: não vira pergunta.
   if (!texto.trim()) return texto;
   const linhas = texto.split("\n");
-  const sai = linhas.map((l) => ROTULO_DO_CARTAO.test(l) || TOPICO_DE_PRODUTO.test(l) || LINHA_DE_LEGENDA.test(l));
+  const sai = linhas.map((l) => ROTULO_DO_CARTAO.test(l) || TOPICO_DE_PRODUTO.test(l) || LINHA_DE_LEGENDA.test(l) || IMAGEM_MARKDOWN.test(l));
   // Título cujas linhas embaixo saíram todas ficava sozinho ("### Valor:" vazio, fumaça de 30/11)
   linhas.forEach((l, i) => {
     if (!TITULO.test(l)) return;
