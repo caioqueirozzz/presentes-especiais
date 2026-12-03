@@ -32,6 +32,13 @@ function doItemUnico(state: ConversationState, itens: Array<{ subproduto_id: str
 
 /** Ficha de 1 item, depois orçamento enviado de 1 item, depois o único produto detalhado. A cor só vem do orçamento. */
 export function produtoInequivoco(state: ConversationState): Produto | null {
+  const p = candidato(state);
+  // Busca nova sem o produto: o cliente mudou de assunto e a ficha ficou do pedido anterior (teste real de 03/12)
+  const opcoes = state.ultimasOpcoes ?? [];
+  return p && (opcoes.length === 0 || opcoes.some((o) => o.id === p.id)) ? p : null;
+}
+
+function candidato(state: ConversationState): Produto | null {
   const daFicha = state.fichaPedido?.resumo.itens;
   if (daFicha?.length === 1) return doItemUnico(state, daFicha);
   const doOrcamento = state.orcamentoEnviado?.itens;

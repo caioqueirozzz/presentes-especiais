@@ -128,3 +128,31 @@ describe("estimativa só com o produto que o cliente escolheu (SP-21 de 02/12)",
     expect(s.escolhaRecusada).toBeUndefined();
   });
 });
+
+describe("produto de pedido anterior que não foi mostrado neste pedido (03/12: busca falhou e estimou a caneca do último pedido)", () => {
+  const anterior = () => {
+    const s = createInitialState("5583999990000");
+    s.subprodutoParaProduto = { "sub-001-branco": "prod-001" };
+    s.pedidosAnteriores = [
+      { encerrado_em: "2026-12-03T13:00:00Z", produtos: ["Caneca Branca"], itens: [{ produto_id: "prod-001", subproduto_id: "sub-001-branco", nome_produto: "Caneca Branca", cor: "Branco", quantidade: 80 }] },
+    ];
+    addMessage(s, "user", "PF, Ana");
+    s.novoPedidoIniciadoEm = "2026-12-03T13:51:00Z";
+    return s;
+  };
+
+  it("estimar sem mostrar o produto neste pedido: recusa e manda buscar ou detalhar", async () => {
+    const s = anterior();
+    const llm = new ScriptedLLM([preparar(), endTurn("Qual caneca você quer?")]);
+    await turno(s as ReturnType<typeof comDuasOpcoes>, "[ARQUIVO recebido: logo.jpg (image/jpeg, 9 KB)]", llm);
+    expect(JSON.stringify(llm.seen[1].at(-1))).toContain("produto_de_pedido_anterior");
+    expect(s.fichaPedido).toBeUndefined();
+  });
+
+  it("detalhado neste pedido ('igual ao último'): estima", async () => {
+    const s = anterior();
+    s.produtosDetalhados = [{ id: "prod-001", nome: "Caneca Branca", cores: [{ subproduto_id: "sub-001-branco", cor: "Branco" }] }] as never;
+    await turno(s as ReturnType<typeof comDuasOpcoes>, "igual ao último, mas 50", new ScriptedLLM([preparar(), endTurn("Resumo.")]));
+    expect(s.fichaPedido).toBeDefined();
+  });
+});

@@ -87,6 +87,26 @@ describe("produtoInequivoco", () => {
     ficha(s, [{ subproduto_id: "sem-mapa", cor: "Azul", nome_produto: "X" }]);
     expect(produtoInequivoco(s)).toBeNull();
   });
+
+  it("busca nova cuja lista não traz o produto da ficha: null (teste real de 03/12: prévia saiu na caneca do pedido anterior)", () => {
+    const s = estado();
+    s.produtosDetalhados = [];
+    s.subprodutoParaProduto = { "sub-9": "prod-002" };
+    ficha(s, [{ subproduto_id: "sub-9", cor: "Branco", nome_produto: "Caneca" }]);
+    s.ultimasOpcoes = [
+      { id: "prod-av1", nome: "Avental Brim", cores: [] },
+      { id: "prod-av2", nome: "Avental Infantil", cores: [] },
+    ];
+    expect(produtoInequivoco(s)).toBeNull();
+  });
+
+  it("ficha de um produto da lista atual segue valendo", () => {
+    const s = estado();
+    s.subprodutoParaProduto = { "sub-9": "prod-002" };
+    ficha(s, [{ subproduto_id: "sub-9", cor: "Prata", nome_produto: "Squeeze" }]);
+    s.ultimasOpcoes = [{ id: "prod-002", nome: "Squeeze", cores: [] }, { id: "prod-003", nome: "Garrafa", cores: [] }];
+    expect(produtoInequivoco(s)?.id).toBe("prod-002");
+  });
 });
 
 describe("arteParaPrevia", () => {

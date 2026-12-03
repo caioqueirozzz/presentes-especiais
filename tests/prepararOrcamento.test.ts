@@ -44,6 +44,14 @@ describe("prepararOrcamento", () => {
     expect(r).toMatchObject({ status: "estimativa_pronta", resumo: { itens: [{ subproduto_id: "sub-001-preto", cor: "Preto" }] } });
   });
 
+  it("produto sem variação de cor: a cor citada (parte do nome) não trava (teste real de 03/12: 'brim preto')", async () => {
+    const original = await client.getProduct("prod-001");
+    const unico = { ...original, subproducts: [{ ...original.subproducts.find((x) => x.id === "sub-001-branco")!, color: "" }] };
+    vi.spyOn(client, "getProduct").mockResolvedValue(unico);
+    const r = await prepararOrcamentoHandler({ ...validInput, itens: [{ subproduto_id: "sub-001-branco", cor: "Preto", quantidade: 50 }] }, state, client);
+    expect(r).toMatchObject({ status: "estimativa_pronta", resumo: { itens: [{ subproduto_id: "sub-001-branco" }] } });
+  });
+
   it("cor que o produto não tem: erro com as cores disponíveis, sem orçamento", async () => {
     const r = await prepararOrcamentoHandler({ ...validInput, itens: [{ subproduto_id: "sub-001-branco", cor: "Roxo", quantidade: 50 }] }, state, client);
     expect(r).toMatchObject({ erro: "cor_nao_encontrada", cores_disponiveis: ["Branco", "Preto"] });

@@ -126,7 +126,8 @@ export async function prepararOrcamentoHandler(
         return { erro: "subproduto_nao_encontrado", subproduto_id: item.subproduto_id };
       }
       // O modelo copia o UUID da cor vizinha na lista (teste de 19/11): a cor em texto decide
-      if (pedido.cor && normalizar(pedido.cor) !== normalizar(sub.color)) {
+      // Sem variação de cor (color vazio), a cor citada é do nome do produto ("brim preto", teste real de 03/12)
+      if (pedido.cor && sub.color.trim() && normalizar(pedido.cor) !== normalizar(sub.color)) {
         const daCor = p.subproducts.find((x) => x.status && normalizar(x.color) === normalizar(pedido.cor!));
         if (!daCor) {
           return {

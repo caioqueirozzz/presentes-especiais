@@ -263,6 +263,18 @@ function escolhaDoCliente(state: ConversationState, dados: { itens: { subproduto
   });
 }
 
+/**
+ * Item de um pedido anterior que não apareceu neste pedido (nem na lista nem detalhado): com a busca falhando, o modelo
+ * estimou a caneca do último pedido sem o cliente escolher (03/12). "Igual ao último" passa, porque detalha antes.
+ */
+function itemDePedidoAnterior(state: ConversationState, itens: { subproduto_id: string }[]): boolean {
+  const deAntes = new Set((state.pedidosAnteriores ?? []).flatMap((p) => p.itens?.map((i) => i.subproduto_id) ?? []));
+  const mostrados = new Set(
+    [...(state.ultimasOpcoes ?? []), ...(state.produtosDetalhados ?? [])].flatMap((p) => [p.id, ...(p.cores ?? []).map((c) => c.subproduto_id)])
+  );
+  return itens.some((i) => deAntes.has(i.subproduto_id) && !mostrados.has(i.subproduto_id) && !mostrados.has(state.subprodutoParaProduto[i.subproduto_id]));
+}
+
 const palavras = (t: string) => normalizado(t).trim().split(" ").filter((p) => p.length >= 3);
 
 const chaveDaEntrada = (dados: unknown) =>
@@ -466,6 +478,13 @@ export async function runTurn(
           };
           error = "escolha_nao_informada";
           escolhaRecusadaNoTurno = true;
+        } else if (toolName === "preparar_orcamento" && itemDePedidoAnterior(state, (entrada.data as { itens: { subproduto_id: string }[] }).itens)) {
+          output = {
+            erro: "produto_de_pedido_anterior",
+            instrucao_ao_agente:
+              "Esse produto é de um pedido anterior e não foi mostrado neste pedido. Se o cliente pediu igual a um pedido anterior, chame detalhar_produto com o produto_id dele antes de estimar. Se não, busque o que ele pediu e deixe que ele escolha; se a busca falhar, siga as regras de falha.",
+          };
+          error = "produto_de_pedido_anterior";
         } else if (toolName === "preparar_orcamento" && !nomeDoCliente(state, (entrada.data as { nome: string }).nome)) {
           output = {
             erro: "nome_nao_informado",
