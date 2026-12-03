@@ -146,6 +146,8 @@ export interface ConversationState {
   sinalDeArte?: { ciclo: number; candidatos: number; tem: boolean };
   /** Quando o pedido novo em andamento começou: o que veio antes dele é de pedidos anteriores. */
   novoPedidoIniciadoEm?: string;
+  /** Logos registradas no turno, que vão ao design no fim dele (caminhos em arquivosRecebidos) */
+  logosParaDesign?: string[];
   /** Resumo dos pedidos anteriores (o que foi apurado antes de cada iniciar_novo_pedido), o mais recente por último. */
   pedidosAnteriores?: Array<{
     encerrado_em: string;
