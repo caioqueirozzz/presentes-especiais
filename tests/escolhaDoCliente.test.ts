@@ -42,6 +42,25 @@ describe("estimativa só com o produto que o cliente escolheu (SP-21 de 02/12)",
     expect(s.fichaPedido).toBeUndefined();
   });
 
+  it("a recusa manda perguntar pelo nome da opção, sem jargão ao cliente (SP-30 de 03/12: pediu 'o trecho')", async () => {
+    const s = comDuasOpcoes();
+    const llm = new ScriptedLLM([preparar(), endTurn("Qual das duas?")]);
+    await turno(s, "me passa o orçamento", llm);
+    const instrucao = JSON.stringify(llm.seen[1].at(-1));
+    expect(instrucao).toContain("pelo nome");
+    expect(instrucao).toContain("Nunca peça ao cliente");
+  });
+
+  it("recusada a escolha, iniciar_novo_pedido no mesmo turno não zera as opções (dogfooding 03/12)", async () => {
+    const s = comDuasOpcoes();
+    s.novoPedidoIniciadoEm = new Date(0).toISOString();
+    const llm = new ScriptedLLM([preparar(), toolUse("iniciar_novo_pedido", {}), endTurn("Qual das duas?")]);
+    await turno(s, "[ARQUIVO recebido: logo.jpg (image/jpeg, 9 KB)]", llm);
+    expect(JSON.stringify(llm.seen[2].at(-1))).toContain("pedido_em_andamento");
+    expect(s.ultimasOpcoes).toHaveLength(2);
+    expect(s.ciclo ?? 0).toBe(0);
+  });
+
   it("escolha citada de mensagem anterior à lista não vale", async () => {
     const s = comDuasOpcoes();
     const llm = new ScriptedLLM([preparar("50 canecas brancas"), endTurn("Qual das duas?")]);

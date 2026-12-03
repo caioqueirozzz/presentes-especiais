@@ -201,6 +201,30 @@ describe("runTurn — Fase 4", () => {
       expect(r.response).toBe("Gostou?");
     });
 
+    it("com prévia no pedido e o ajuste ligado, a cobrança lembra de ajustar_previa (SP-25 de 03/12)", async () => {
+      const antes = process.env.PREVIA_AJUSTE;
+      process.env.PREVIA_AJUSTE = "1";
+      try {
+        const state = createInitialState(TEL);
+        state.previas = [{ arteRef: "arte-1", produtoId: "prod-001", produtoNome: "Caneca", pedidas: 1, ultimaId: "pv-1" }];
+        const t = "[Prévia enviada ao cliente: Caneca, versão 2]\n\nPronto!";
+        const llm = new ScriptedLLM([endTurn(t), endTurn("Certo!")]);
+        await runTurn("muda pra cor branca", state, llm, new MockBrindeMeClient(), new Logger(state.conversaId));
+        const cobranca = llm.seen.flat().find((m) => typeof m.content === "string" && m.content.includes("anotação interna"));
+        expect(String(cobranca?.content)).toContain("ajustar_previa");
+      } finally {
+        if (antes === undefined) delete process.env.PREVIA_AJUSTE;
+        else process.env.PREVIA_AJUSTE = antes;
+      }
+    });
+
+    it("sem prévia no pedido, a cobrança não fala de ajustar_previa", async () => {
+      const llm = new ScriptedLLM([endTurn("[Atendente devolveu o atendimento à IA]"), endTurn("Oi!")]);
+      await rodar(llm);
+      const cobranca = llm.seen.flat().find((m) => typeof m.content === "string" && m.content.includes("anotação interna"));
+      expect(String(cobranca?.content)).not.toContain("ajustar_previa");
+    });
+
     it("texto com colchete no meio passa sem cobrança", async () => {
       const llm = new ScriptedLLM([endTurn("Temos a caneca [modelo 2024] em azul.")]);
       const { r } = await rodar(llm);

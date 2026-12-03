@@ -192,6 +192,38 @@ describe("cliente_da_loja no prompt", () => {
       await runTurn("quero fazer um novo pedido", state, llm, new MockBrindeMeClient(), new Logger("t-novo"));
       expect(system).toContain('"novo_pedido_em_qualificacao": false');
     });
+
+    it("o último pedido da conversa vem à parte: 'igual ao último' detalhava os dois mais recentes (SP-28 de 03/12)", async () => {
+      setBuscarHistoricoCliente(async () => []);
+      let system = "";
+      const llm = { async chat(p: { system: string }) { system = p.system; return endTurn("Bora!"); } } as unknown as LLMProvider;
+      const state = createInitialState("5583999990000");
+      const item = (nome: string) => ({ subproduto_id: `sub-${nome}`, nome_produto: nome, cor: "Branco", quantidade: 50 });
+      state.pedidosAnteriores = [
+        { encerrado_em: "2026-12-03T05:00:00Z", produtos: ["Caneca fosca"], itens: [item("Caneca fosca")] },
+        { encerrado_em: "2026-12-03T12:54:00Z", produtos: ["Caneca esmalte"], itens: [item("Caneca esmalte")] },
+      ];
+      await runTurn("igual ao último, mas 80", state, llm, new MockBrindeMeClient(), new Logger("t-ultimo"));
+      const ultimo = system.slice(system.indexOf('"ultimo_pedido_desta_conversa"'));
+      expect(ultimo).toContain("Caneca esmalte");
+      expect(ultimo.slice(0, ultimo.indexOf("}"))).not.toContain("Caneca fosca");
+    });
+
+    it("pedido que parou sem estimativa não é 'o último': vale o último com itens (revalidação da SP-28 de 03/12)", async () => {
+      setBuscarHistoricoCliente(async () => []);
+      let system = "";
+      const llm = { async chat(p: { system: string }) { system = p.system; return endTurn("Bora!"); } } as unknown as LLMProvider;
+      const state = createInitialState("5583999990000");
+      const item = (nome: string) => ({ subproduto_id: `sub-${nome}`, nome_produto: nome, cor: "Branco", quantidade: 50 });
+      state.pedidosAnteriores = [
+        { encerrado_em: "2026-12-03T12:54:00Z", produtos: ["Caneca esmalte"], itens: [item("Caneca esmalte")] },
+        { encerrado_em: "2026-12-03T13:04:00Z", produtos: ["Caneca esmalte", "Caneca fosca"] },
+      ];
+      await runTurn("igual ao último, mas 80", state, llm, new MockBrindeMeClient(), new Logger("t-ultimo2"));
+      const ultimo = system.slice(system.indexOf('"ultimo_pedido_desta_conversa"'));
+      expect(ultimo.slice(0, ultimo.indexOf("]\n    }"))).not.toContain("Caneca fosca");
+      expect(ultimo).toContain("sub-Caneca esmalte");
+    });
   });
 });
 

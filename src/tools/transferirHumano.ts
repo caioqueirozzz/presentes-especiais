@@ -41,6 +41,10 @@ export type MotivoTransferencia = (typeof MOTIVOS)[number];
 export const MENSAGEM_ORCAMENTO_PARA_EMITIR =
   "Perfeito! Passei sua estimativa para a nossa equipe, que vai emitir o orçamento e falar com você por aqui.";
 
+/** Prévia pedida neste pedido: o cliente "aprovava" a prévia como arte final e a observação dizia "arte aprovada" (SP-26 de 03/12). */
+export const PREVIA_ILUSTRATIVA_CLIENTE = "A prévia que você viu é ilustrativa: a arte final passa pela nossa equipe de design antes da produção.";
+export const PREVIA_ILUSTRATIVA_ATENDENTE = "Prévia enviada ao cliente é ilustrativa: a arte final ainda passa pelo design.";
+
 export const MENSAGEM_TRANSFERENCIA =
   "Vou te conectar com um atendente agora. Em instantes alguém da nossa equipe entrará em contato! 😊";
 
@@ -64,6 +68,8 @@ export interface ResumoTransferencia {
   /** Estimativa confirmada pelo cliente, para o atendente emitir o orçamento (motivo orcamento_para_emitir). */
   ficha_pedido?: FichaPedido["resumo"];
   artes_registradas: string[];
+  /** Houve prévia neste pedido. */
+  previa_enviada?: boolean;
   necessidade: ConversationState["necessidade"];
   ultimas_mensagens: string;
   responsavel: { id: string; nome: string };
@@ -133,6 +139,7 @@ export async function transferirHumanoHandler(
     produtos_nomes: nomesDosProdutos(state),
     ...(state.fichaPedido ? { ficha_pedido: state.fichaPedido.resumo } : {}),
     artes_registradas: state.artes.map((a) => a.arquivo),
+    ...(state.previas?.length ? { previa_enviada: true } : {}),
     necessidade: state.necessidade,
     ultimas_mensagens: ultimasMensagens(state),
     responsavel: {

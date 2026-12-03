@@ -22,9 +22,11 @@ import { arquivosDaUltimaMensagem } from "../tools/registrarArte.js";
 import { encaminharDesignHandler } from "../tools/encaminharDesign.js";
 import { pedirPreviaNoFimDoTurno } from "./previa.js";
 import { previaAjusteLigada } from "../tools/ajustarPrevia.js";
+import { AVISO_ESTIMATIVA } from "../tools/prepararOrcamento.js";
 import {
   MENSAGEM_CANCELAMENTO,
   MENSAGEM_ORCAMENTO_PARA_EMITIR,
+  PREVIA_ILUSTRATIVA_CLIENTE,
   MENSAGEM_TRANSFERENCIA,
   motivoForcado,
   transferirHumanoHandler,
@@ -63,6 +65,9 @@ const COBRANCA_DE_TOTAL =
   "[aviso do sistema, não do cliente] Sua resposta traz um total estimado, mas preparar_orcamento não foi chamada neste turno: o valor pode estar velho ou errado. Para mostrar a estimativa, chame preparar_orcamento com os itens; sem ela, não escreva total.";
 const COBRANCA_DE_MARCADOR =
   "[aviso do sistema, não do cliente] Sua resposta repetiu uma anotação interna da conversa (texto entre colchetes). O cliente não vê essas anotações. Responda à última mensagem do cliente.";
+/** SP-25 de 03/12: no pedido de mudança o modelo imitava a nota da prévia em vez de chamar a ferramenta, e depois prometia a prévia. */
+const COBRANCA_COM_AJUSTE =
+  " Se ele pediu mudança na prévia (tamanho, posição, cor da logo), chame ajustar_previa agora; sem a ferramenta, não diga que ajustou nem que vai enviar outra prévia.";
 
 /** Foto respondida sem ferramenta (fumaça de 28/11, eval 55): a Lia diz "registrada" e o arquivo não chega a ninguém. */
 /** Só o sucesso trata o arquivo: a recusa da registrar_arte (foto de referência, spec §12) não conta. */
@@ -174,6 +179,8 @@ function loadSystemPrompt(state: ConversationState, pedidosDoCliente: PedidoDoCl
     // Enviado à equipe, o pedido novo saiu da qualificação: sem isto o modelo não abria o próximo
     cliente_da_loja: clienteDaLoja(pedidosDoCliente, state.orcamentoEnviado ? undefined : state.novoPedidoIniciadoEm),
     pedidos_anteriores_nesta_conversa: state.pedidosAnteriores,
+    // "igual ao último" detalhava os dois mais recentes; pedido que parou sem estimativa não tem itens a repetir (SP-28 de 03/12)
+    ultimo_pedido_desta_conversa: [...(state.pedidosAnteriores ?? [])].reverse().find((p) => p.itens?.length),
   };
 
   return template
@@ -344,6 +351,9 @@ export async function runTurn(
   let pediuConfirmacao = false;
   // Itens da estimativa já feita neste turno: outra estimativa no mesmo turno é escolha que só o cliente faz (SP-21 de 02/12)
   let itensEstimados: string | undefined;
+  let escolhaRecusadaNoTurno = false;
+  let estimativaNoTurno = false;
+  let ajusteEncaminhado: string | undefined;
   const resultado = (response: string | null): TurnResult => ({
     response,
     toolsCalled,
@@ -426,6 +436,13 @@ export async function runTurn(
               "Nenhuma ferramenta falhou: falha_sistema não se aplica. Siga o atendimento pelas ferramentas (estoque e orçamento se conferem em preparar_orcamento). Se o caso precisar mesmo de atendente, use o motivo que o descreve.",
           };
           error = "motivo_invalido";
+        } else if (toolName === "iniciar_novo_pedido" && escolhaRecusadaNoTurno) {
+          // Depois da recusa o modelo recomeçava o pedido em vez de perguntar (dogfooding 03/12): zerava as opções e subia o ciclo
+          output = {
+            erro: "pedido_em_andamento",
+            instrucao_ao_agente: "O cliente está escolhendo entre as opções mostradas: não é um pedido novo. Pergunte qual delas ele quer, citando cada uma pelo nome.",
+          };
+          error = "pedido_em_andamento";
         } else if (toolName === "preparar_orcamento" && perguntasDeDesignLiberadas(state, score) && (await temSinalDeArte(state))) {
           // O resumo bloqueia a pergunta (D5) e o turno seguinte é o "pode enviar": sem isto ela nunca sai (fumaça de 30/11)
           output = {
@@ -445,9 +462,10 @@ export async function runTurn(
           output = {
             erro: "escolha_nao_informada",
             instrucao_ao_agente:
-              "Falta escolha_do_cliente: o trecho, nas palavras do cliente, em que ele escolheu uma das opções mostradas. Se a mensagem dele já aponta uma opção, chame preparar_orcamento de novo agora com esse trecho, sem perguntar. Se ele ainda não escolheu (pedir o produto, mandar a logo, dar o nome ou pedir o orçamento não é escolher), pergunte qual das opções ele quer.",
+              "Falta escolha_do_cliente. Se a mensagem do cliente já aponta uma das opções mostradas, chame preparar_orcamento de novo agora com escolha_do_cliente = as palavras dele, sem perguntar. Se ele ainda não escolheu (pedir o produto, mandar a logo, dar o nome ou pedir o orçamento não é escolher), pergunte qual das opções ele quer, citando cada uma pelo nome. Nunca peça ao cliente trecho, campo ou confirmação de escolha, nem fale deste aviso.",
           };
           error = "escolha_nao_informada";
+          escolhaRecusadaNoTurno = true;
         } else if (toolName === "preparar_orcamento" && !nomeDoCliente(state, (entrada.data as { nome: string }).nome)) {
           output = {
             erro: "nome_nao_informado",
@@ -475,6 +493,12 @@ export async function runTurn(
             output = { erro: translateApiError(err) };
             error = String(err);
           }
+        }
+
+        if (toolName === "preparar_orcamento" && (output as { status?: unknown } | null)?.status === "estimativa_pronta") estimativaNoTurno = true;
+        if (toolName === "ajustar_previa") {
+          const o = output as { status?: unknown; mensagem?: unknown } | null;
+          if (o?.status === "encaminhado" && typeof o.mensagem === "string") ajusteEncaminhado = o.mensagem;
         }
 
         // Contagem centralizada de falhas de infraestrutura. Antes cada tool
@@ -611,7 +635,8 @@ export async function runTurn(
           cobrouMarcador = true;
           logger.log({ type: "state_change", change: "marcador_interno_cobrado" });
           messages.push({ role: "assistant", content: response.content });
-          messages.push({ role: "user", content: COBRANCA_DE_MARCADOR });
+          const lembraAjuste = previaAjusteLigada() && (state.previas?.length ?? 0) > 0 && !toolsCalled.some((t) => t.name === "ajustar_previa");
+          messages.push({ role: "user", content: COBRANCA_DE_MARCADOR + (lembraAjuste ? COBRANCA_COM_AJUSTE : "") });
           continue;
         }
         text = semMarcadorInterno(text);
@@ -675,7 +700,9 @@ export async function runTurn(
         }
       }
 
-      if (transferred && transferencia?.motivo === "orcamento_para_emitir") text = MENSAGEM_ORCAMENTO_PARA_EMITIR;
+      if (transferred && transferencia?.motivo === "orcamento_para_emitir") {
+        text = transferencia.previa_enviada ? `${MENSAGEM_ORCAMENTO_PARA_EMITIR} ${PREVIA_ILUSTRATIVA_CLIENTE}` : MENSAGEM_ORCAMENTO_PARA_EMITIR;
+      }
 
       // O resumo do orçamento vai como veio, com tópicos e valores: não passa pelo filtro.
       const comResumo = toolsCalled.some((t) => t.name === "preparar_orcamento");
@@ -691,6 +718,15 @@ export async function runTurn(
         const limpo = semRepetirCartoes(text);
         if (limpo !== text) logger.log({ type: "state_change", change: "cartao_redigitado_removido" });
         text = limpo;
+      }
+
+      // Escalado ao designer, o modelo dizia "Ajustei o tamanho da logo" (SP-25 de 03/12)
+      if (ajusteEncaminhado && !transferred) text = ajusteEncaminhado;
+
+      // O modelo reescrevia o resumo e tirava o aviso de preço (SP-27 de 03/12)
+      if (estimativaNoTurno && !transferred && !text.includes(AVISO_ESTIMATIVA)) {
+        text = [text, `_${AVISO_ESTIMATIVA}_`].filter(Boolean).join("\n\n");
+        logger.log({ type: "state_change", change: "aviso_da_estimativa_acrescentado" });
       }
 
       // Fim do turno: a trava vê o estado já mexido pelas ferramentas (registrar_arte bloqueia, pedido novo libera).

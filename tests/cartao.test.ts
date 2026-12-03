@@ -167,4 +167,9 @@ describe("semRepetirCartoes: título que ficou sem conteúdo (fumaça de 30/11)"
     const texto = "Aqui estão:\n\n   - Capacidade: até 340 mL\n   - ![Imagem 1](https://cdn.exemplo.com/a.webp)\n   - ![Imagem 2](https://cdn.exemplo.com/b.webp)\n\nVamos seguir?";
     expect(semRepetirCartoes(texto)).toBe("Aqui estão:\n\n   - Capacidade: até 340 mL\n\nVamos seguir?");
   });
+
+  it("tira o rótulo de imagens, com ou sem a foto na linha (revalidação da SP-28 de 03/12: sobrava '- Imagens:')", () => {
+    const texto = "Aqui estão:\n\n   - Descrição: caneca de 350 mL\n   - Imagens: ![Imagem 1](https://cdn.exemplo.com/a.webp)\n   - Fotos:\n\nVamos seguir?";
+    expect(semRepetirCartoes(texto)).toBe("Aqui estão:\n\n   - Descrição: caneca de 350 mL\n\nVamos seguir?");
+  });
 });

@@ -5,6 +5,7 @@ import { MockBrindeMeClient } from "../src/integrations/brindeme/mockClient.js";
 import { Logger } from "../src/logging/logger.js";
 import { setProductIndexStore, setOccasionTagStore } from "../src/tools/buscarProdutos.js";
 import { usarIndiceDoMock } from "./helpers/catalogo.js";
+import { AVISO_ESTIMATIVA } from "../src/tools/prepararOrcamento.js";
 import { ScriptedLLM, endTurn, toolUse } from "./helpers/llmRoteirizado.js";
 
 const preparar = (email: string) =>
@@ -141,5 +142,52 @@ describe("envio do orçamento à equipe: frase fixa (SP-21 de 02/12)", () => {
       endTurn("O orçamento foi enviado para o seu e-mail!"),
     ]), new MockBrindeMeClient(), new Logger(state.conversaId));
     expect(r.response).toBe(MENSAGEM_ORCAMENTO_PARA_EMITIR);
+  });
+});
+
+describe("resumo reescrito pelo modelo sem o aviso de preço (SP-27 de 03/12)", () => {
+  afterEach(() => {
+    setProductIndexStore(null);
+    setOccasionTagStore(null);
+  });
+
+  it("estimativa no turno e texto sem o aviso: o aviso entra no fim", async () => {
+    await usarIndiceDoMock();
+    const state = createInitialState("5583999990000");
+    state.cliente.nome = "Cliente";
+    const llm = new ScriptedLLM([
+      toolUse("detalhar_produto", { produto_id: "prod-001", quantidade: 50 }),
+      toolUse("preparar_orcamento", { tipo: "PF", nome: "Cliente", itens: [{ subproduto_id: "sub-001-branco", quantidade: 50 }] }),
+      endTurn("Resumo: 50 canecas. Prazo desejado: 20/12. Me passa seu e-mail?"),
+    ]);
+    const r = await runTurn("Quero orçamento de 50 canecas brancas, sou Cliente", state, llm, new MockBrindeMeClient(), new Logger(state.conversaId));
+    expect(r.response).toContain(AVISO_ESTIMATIVA);
+  });
+});
+
+describe("prévia aprovada como arte final (SP-26 de 03/12)", () => {
+  afterEach(() => {
+    setProductIndexStore(null);
+    setOccasionTagStore(null);
+  });
+
+  it("orçamento enviado com prévia no pedido: o cliente ouve que a prévia é ilustrativa e o atendente também", async () => {
+    await usarIndiceDoMock();
+    const { MENSAGEM_ORCAMENTO_PARA_EMITIR, PREVIA_ILUSTRATIVA_CLIENTE, PREVIA_ILUSTRATIVA_ATENDENTE } = await import("../src/tools/transferirHumano.js");
+    const { formatarAvisoTransferencia } = await import("../src/api/resumoAtendente.js");
+    const state = createInitialState("5583999990000");
+    state.cliente.nome = "Cliente";
+    await runTurn("50 canecas brancas, PF, ana@exemplo.com", state, new ScriptedLLM([
+      toolUse("detalhar_produto", { produto_id: "prod-001", quantidade: 50 }),
+      preparar("ana@exemplo.com"),
+      endTurn("Resumo. Posso enviar?"),
+    ]), new MockBrindeMeClient(), new Logger(state.conversaId));
+    state.previas = [{ arteRef: "arte-1", produtoId: "prod-001", produtoNome: "Caneca", pedidas: 2, ultimaId: "pv-2" }];
+    const r = await runTurn("perfeito, manda pra produção, tá aprovada", state, new ScriptedLLM([
+      toolUse("transferir_humano", { motivo: "orcamento_para_emitir", prioridade: "normal", observacao: "arte aprovada" }),
+      endTurn("Arte aprovada!"),
+    ]), new MockBrindeMeClient(), new Logger(state.conversaId));
+    expect(r.response).toBe(`${MENSAGEM_ORCAMENTO_PARA_EMITIR} ${PREVIA_ILUSTRATIVA_CLIENTE}`);
+    expect(formatarAvisoTransferencia("5583999990000", r.transferencia!)).toContain(PREVIA_ILUSTRATIVA_ATENDENTE);
   });
 });

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { runTurn } from "../src/agent/runTurn.js";
 import { createInitialState, type ConversationState } from "../src/agent/state.js";
 import { FRASE_PREVIA } from "../src/agent/previa.js";
+import { AVISO_ESTIMATIVA } from "../src/tools/prepararOrcamento.js";
 import { setPreviaCrm, type PedidoPrevia } from "../src/integrations/crm/previa.js";
 import { setEncaminharParaDesign } from "../src/integrations/crm/design.js";
 import { MockBrindeMeClient } from "../src/integrations/brindeme/mockClient.js";
@@ -64,7 +65,8 @@ describe("prévia no fim do turno", () => {
       new MockBrindeMeClient(),
       new Logger(s.conversaId)
     );
-    expect(r.response).toBe(`Resumo. Me passa o e-mail?\n\n${FRASE}`);
+    // O aviso de preço entra antes da frase da prévia (SP-27 de 03/12)
+    expect(r.response).toBe(`Resumo. Me passa o e-mail?\n\n_${AVISO_ESTIMATIVA}_\n\n${FRASE}`);
     expect(pedidos).toHaveLength(1);
   });
 
@@ -96,5 +98,21 @@ describe("prévia no fim do turno", () => {
     const r = await runTurn("quero 50 canecas", s, new ScriptedLLM([endTurn("Que legal!")]), new MockBrindeMeClient(), new Logger(s.conversaId));
     expect(r.response).toBe("Que legal!");
     expect(pedidos).toHaveLength(0);
+  });
+});
+
+describe("ajuste da prévia escalado ao designer", () => {
+  it("a resposta é a frase fixa do encaminhamento: o modelo dizia 'Ajustei o tamanho da logo' (SP-25 de 03/12)", async () => {
+    const { MENSAGEM_ENCAMINHADO } = await import("../src/tools/encaminharDesign.js");
+    const s = estado();
+    s.previas = [{ arteRef: "arte-1", produtoId: "prod-001", produtoNome: "Caneca", pedidas: 3, ultimaId: "pv-3", escalada: true }];
+    const r = await runTurn(
+      "deixa a logo um pouco menor",
+      s,
+      new ScriptedLLM([toolUse("ajustar_previa", { instrucao: "logo menor" }), endTurn("Ajustei o tamanho da logo e enviei para a equipe de design!")]),
+      new MockBrindeMeClient(),
+      new Logger(s.conversaId)
+    );
+    expect(r.response).toBe(MENSAGEM_ENCAMINHADO);
   });
 });
