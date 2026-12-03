@@ -42,6 +42,12 @@ describe("perguntasDeDesignLiberadas", () => {
     expect(perguntasDeDesignLiberadas(s, 60)).toBe(false);
   });
 
+  it("arquivo da mensagem que abriu o pedido (recebido no início dele): não", () => {
+    const s = base();
+    s.novoPedidoIniciadoEm = INICIO;
+    s.arquivosRecebidos = [arquivo(INICIO)];
+    expect(perguntasDeDesignLiberadas(s, 60)).toBe(false);
+  });
   it("arquivo recebido depois do início do pedido: não", () => {
     const s = base();
     s.novoPedidoIniciadoEm = INICIO;

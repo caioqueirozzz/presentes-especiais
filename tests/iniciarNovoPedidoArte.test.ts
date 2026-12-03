@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { addMessage, createInitialState } from "../src/agent/state.js";
 import { MockBrindeMeClient } from "../src/integrations/brindeme/mockClient.js";
 import { iniciarNovoPedidoHandler } from "../src/tools/iniciarNovoPedido.js";
+import { arquivosDoPedido } from "../src/agent/previa.js";
 
 const client = new MockBrindeMeClient();
 
@@ -23,6 +24,20 @@ describe("iniciar_novo_pedido e a arte do turno", () => {
     const r = (await iniciarNovoPedidoHandler({}, state, client)) as { status: string };
     expect(r.status).toBe("novo_pedido_iniciado");
     expect(state.artes.map((a) => a.ref)).toEqual(["arte-nova"]);
+  });
+
+  it("a logo que veio na mensagem que abriu o pedido é do pedido: o início recua até ela", async () => {
+    const state = createInitialState("5583999990000");
+    state.canal = "whatsapp";
+    state.produtosDiscutidos = ["p-antigo"];
+    state.arquivosRecebidos = [
+      { nome: "arquivo-VELHO001.jpg", caminho: "/tmp/velho.jpg", mime: "image/jpeg", bytes: 4000, recebidoEm: "2026-12-03T19:00:00.000Z" },
+      { nome: "arquivo-40C835A6.jpg", caminho: "/tmp/novo.jpg", mime: "image/jpeg", bytes: 5000, recebidoEm: "2026-12-03T19:50:07.000Z" },
+    ];
+    addMessage(state, "user", "[ARQUIVO recebido: arquivo-40C835A6.jpg (image/jpeg, 5 KB)]" + "\n" + "agora quero abrir outro pedido com esta logo");
+    await iniciarNovoPedidoHandler({}, state, client);
+    expect(state.novoPedidoIniciadoEm).toBe("2026-12-03T19:50:07.000Z");
+    expect(arquivosDoPedido(state).map((a) => a.nome)).toEqual(["arquivo-40C835A6.jpg"]);
   });
 
   it("sem arquivo na mensagem atual, limpa todas as artes como antes", async () => {

@@ -78,10 +78,12 @@ export async function iniciarNovoPedidoHandler(input: IniciarNovoPedidoInput, st
   state.fichaPedido = undefined;
   state.orcamentoEnviado = undefined;
   // A arte que o cliente mandou nesta mensagem é do pedido novo: registrar_arte pode ter vindo antes, no mesmo turno
-  const doTurno = new Set(arquivosDaUltimaMensagem(state).flatMap((f) => [f.caminho, f.nome]));
+  const daMensagem = arquivosDaUltimaMensagem(state);
+  const doTurno = new Set(daMensagem.flatMap((f) => [f.caminho, f.nome]));
   state.artes = state.artes.filter((a) => doTurno.has(a.arquivo));
   state.ciclo = (state.ciclo ?? 0) + 1;
-  state.novoPedidoIniciadoEm = agora;
+  // O pedido começa na mensagem que o abriu: o arquivo dela chegou antes desta ferramenta rodar
+  state.novoPedidoIniciadoEm = daMensagem.map((f) => f.recebidoEm).filter((t): t is string => Boolean(t)).sort()[0] ?? agora;
 
   return {
     status: "novo_pedido_iniciado",
