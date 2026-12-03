@@ -20,7 +20,13 @@ export const FRASE_PREVIA =(nome: string) => `Vou montar uma prévia com a sua l
 const MIMES_PREVIA = new Set(["image/png", "image/jpeg", "image/webp", "image/svg+xml"]);
 
 /** O pedido atual: o mesmo par logo×produto num pedido novo ganha prévia nova. */
-export const pedidoRef = (state: ConversationState) => state.novoPedidoIniciadoEm ?? state.conversaId;
+export const pedidoRef = (state: Pick<ConversationState, "novoPedidoIniciadoEm" | "conversaId">) => state.novoPedidoIniciadoEm ?? state.conversaId;
+
+/** Os arquivos do pedido atual: num pedido novo, só os que chegaram depois que ele começou (arquivo sem data entra). */
+export function arquivosDoPedido(state: Pick<ConversationState, "arquivosRecebidos" | "novoPedidoIniciadoEm">): ArquivoRecebido[] {
+  const inicio = state.novoPedidoIniciadoEm;
+  return (state.arquivosRecebidos ?? []).filter((a) => !inicio || !a.recebidoEm || a.recebidoEm >= inicio);
+}
 
 type Produto = { id: string; nome: string; cor?: string };
 

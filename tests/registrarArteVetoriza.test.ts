@@ -28,7 +28,7 @@ describe("logo registrada vai ao job de design para vetorizar", () => {
     await new Promise((ok) => setImmediate(ok));
     expect(r).toMatchObject({ status: "arte_registrada" });
     expect(enviados).toHaveLength(1);
-    expect(enviados[0]).toMatchObject({ telefone: "5583999990000", origem: "LIA" });
+    expect(enviados[0]).toMatchObject({ telefone: "5583999990000", origem: "LIA", pedidoRef: s.conversaId });
     expect(enviados[0].arquivos.map((a) => a.nome)).toEqual(["logo.png"]);
   });
 

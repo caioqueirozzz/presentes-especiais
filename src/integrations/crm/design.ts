@@ -14,6 +14,8 @@ export interface PedidoDesign {
   observacao?: string;
   prioridade?: "normal" | "alta";
   requestedBy?: string;
+  /** O pedido do agente (pedidoRef): o CRM abre um job por pedido */
+  pedidoRef?: string;
   arquivos: ArquivoRecebido[];
 }
 
@@ -32,6 +34,7 @@ async function noCrm(p: PedidoDesign): Promise<{ jobId: string; imagens: number 
     ["observacao", p.observacao],
     ["prioridade", p.prioridade],
     ["requested_by", p.requestedBy],
+    ["pedido_ref", p.pedidoRef],
   ] as const) {
     if (valor) form.set(campo, valor);
   }

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { ConversationState } from "../agent/state.js";
 import type { BrindeMeClient } from "../integrations/brindeme/client.js";
+import { arquivosDoPedido, pedidoRef } from "../agent/previa.js";
 import { encaminharParaDesign } from "../integrations/crm/design.js";
 
 export const encaminharDesignSchema = z.object({
@@ -18,13 +19,14 @@ export async function encaminharDesignHandler(
   _client: BrindeMeClient
 ): Promise<{ status: "encaminhado" | "erro"; mensagem: string; instrucao?: string }> {
   try {
-    // O CRM anexa ao job aberto do lead: chamar de novo no mesmo turno não abre outro job
+    // O CRM anexa ao job aberto do pedido: chamar de novo no mesmo turno não abre outro job
     await encaminharParaDesign({
       telefone: state.telefone,
       origem: "LIA",
       motivo: input.motivo,
       observacao: input.observacao,
-      arquivos: state.arquivosRecebidos ?? [],
+      pedidoRef: pedidoRef(state),
+      arquivos: arquivosDoPedido(state),
     });
     return { status: "encaminhado", mensagem: MENSAGEM_ENCAMINHADO };
   } catch {
