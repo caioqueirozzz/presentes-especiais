@@ -90,6 +90,8 @@ export async function abrirOuAnexar(p: {
   origem: Origem;
   requestedBy?: string | null;
   orderId?: string | null;
+  /** O pedido do agente; sem ele, o job aberto mais recente do lead */
+  pedidoRef?: string | null;
   motivo?: string;
   observacao?: string;
   prioridade?: "normal" | "alta";
@@ -100,17 +102,22 @@ export async function abrirOuAnexar(p: {
 
   const tentar = () =>
     transaction(async (tx) => {
-      let [job] = await tx.query<JobRow>(
-        `SELECT ${JOB_COLS} FROM design_jobs WHERE lead_id = $1 AND stage NOT IN ('APROVADO','CANCELADO') FOR UPDATE`,
-        [p.leadId]
+      const ref = p.pedidoRef || null;
+      // Com pedido: o job dele, senão o aberto sem pedido (que ele adota). Sem pedido: o aberto mais recente
+      let [job] = await tx.query<JobRow & { pedido_ref: string | null }>(
+        `SELECT ${JOB_COLS}, pedido_ref FROM design_jobs WHERE lead_id = $1 AND stage NOT IN ('APROVADO','CANCELADO')
+         AND ($2::text IS NULL OR pedido_ref = $2 OR pedido_ref IS NULL)
+         ORDER BY (pedido_ref IS NULL), created_at DESC LIMIT 1 FOR UPDATE`,
+        [p.leadId, ref]
       );
+      if (job && ref && !job.pedido_ref) await tx.query("UPDATE design_jobs SET pedido_ref = $2 WHERE id = $1", [job.id, ref]);
       const criado = !job;
       if (!job) {
         const [lead] = await tx.query<{ agent_mode: string }>("SELECT agent_mode FROM leads WHERE id = $1", [p.leadId]);
         if (!lead) throw new DesignError("Lead não encontrado.", 404);
-        [job] = await tx.query<JobRow>(
-          `INSERT INTO design_jobs (lead_id, order_id, requested_by, origem, prioridade) VALUES ($1, $2, $3, $4, $5) RETURNING ${JOB_COLS}`,
-          [p.leadId, p.orderId ?? null, ator, p.origem, p.prioridade ?? "normal"]
+        [job] = await tx.query<JobRow & { pedido_ref: string | null }>(
+          `INSERT INTO design_jobs (lead_id, order_id, requested_by, origem, prioridade, pedido_ref) VALUES ($1, $2, $3, $4, $5, $6) RETURNING ${JOB_COLS}, pedido_ref`,
+          [p.leadId, p.orderId ?? null, ator, p.origem, p.prioridade ?? "normal", ref]
         );
         await registrarEvento(tx, job.id, ator, "criado", { origem: p.origem, modo_anterior: lead.agent_mode });
       } else if (p.orderId) {
