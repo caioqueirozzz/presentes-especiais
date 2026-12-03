@@ -80,7 +80,8 @@ describe("foto sem ferramenta de arte no turno", () => {
     const llm = new ScriptedLLM([toolUse("registrar_arte", { descricao_arquivo: "arquivo-231107EB.jpg" }), endTurn("Arte registrada!")]);
     const r = await turno(llm, estadoComFoto(), LOGO_PRONTA);
     expect(llm.seen).toHaveLength(2);
-    expect(pedidos).toHaveLength(0);
+    // Só a logo vai vetorizar (task Módulo Design); o encaminhamento forçado da cobrança não sai
+    expect(pedidos.map((p) => p.motivo)).toEqual(["logo_do_cliente"]);
     expect(r.response).toBe("Arte registrada!");
   });
 

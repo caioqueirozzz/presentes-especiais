@@ -4,6 +4,7 @@ import { extname } from "path";
 import type { ArquivoRecebido, ConversationState } from "../agent/state.js";
 import type { BrindeMeClient } from "../integrations/brindeme/client.js";
 import { normalizarTexto } from "../agent/intencao.js";
+import { encaminharParaDesign } from "../integrations/crm/design.js";
 
 const REFERENCIA = [
   /\b(igual|igualzinh[ao]s?|tipo) (a |ao |as |aos )?(essa|esta|esse|este|dessa|desta|desse|deste|da foto|a da foto|ao da foto)\b/,
@@ -45,6 +46,16 @@ function arquivoUnicoDaUltimaMensagem(state: ConversationState): ArquivoRecebido
   return arquivos.length === 1 ? arquivos[0] : undefined;
 }
 
+/**
+ * Task Módulo Design (24/11): a logo que o cliente manda também é vetorizada. O CRM abre ou anexa ao job do lead e roda
+ * ficha e vetor em segundo plano; a conversa segue com a Lia. Sem esperar: o CRM fora do ar não atrasa nem derruba o turno.
+ */
+function vetorizarNoDesign(telefone: string, arquivo: ArquivoRecebido): void {
+  void encaminharParaDesign({ telefone, origem: "LIA", motivo: "logo_do_cliente", observacao: "Logo para gravar no produto (vetorização automática)", arquivos: [arquivo] }).catch(
+    (err: Error) => console.warn(JSON.stringify({ type: "logo_nao_vetorizada", erro: err.message }))
+  );
+}
+
 export async function registrarArteHandler(
   input: RegistrarArteInput,
   state: ConversationState,
@@ -66,7 +77,10 @@ export async function registrarArteHandler(
     // Turno repetido depois de falha chama a ferramenta de novo: mesma arte, mesma referência.
     const existente = state.artes.find((a) => a.arquivo === recebido.caminho && a.posicao === input.posicao);
     const ref = existente?.ref ?? `arte-${uuidv4().slice(0, 8)}`;
-    if (!existente) state.artes.push({ ref, arquivo: recebido.caminho, posicao: input.posicao, cores: input.cores });
+    if (!existente) {
+      state.artes.push({ ref, arquivo: recebido.caminho, posicao: input.posicao, cores: input.cores });
+      if (recebido.mime.startsWith("image/")) vetorizarNoDesign(state.telefone, recebido);
+    }
     return {
       status: "arte_registrada",
       arte_ref: ref,
