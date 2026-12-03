@@ -224,8 +224,9 @@ describe("processarPrevia", () => {
     expect(aviso.body.legenda).toBe(AVISO_FALHA_PREVIA);
     expect(aviso.body.url).toBeUndefined();
     expect(aviso.body.nota).toBe("[Não foi possível gerar a prévia; o caso foi para a equipe de design]");
-    const job = await one<{ id: string; briefing: string }>("SELECT id, briefing FROM design_jobs WHERE lead_id = $1", [leadId]);
+    const job = await one<{ id: string; briefing: string; pedido_ref: string }>("SELECT id, briefing, pedido_ref FROM design_jobs WHERE lead_id = $1", [leadId]);
     expect(job!.briefing).toContain("previa_falhou");
+    expect(job!.pedido_ref).toBe("pedido-1");
     const a = await query<{ tipo: string }>("SELECT tipo FROM design_assets WHERE job_id = $1", [job!.id]);
     expect(a.map((x) => x.tipo)).toEqual(["ORIGINAL"]);
   });

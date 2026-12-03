@@ -27,6 +27,7 @@ export async function POST(request: Request) {
       leadId: lead.id,
       origem,
       requestedBy: requestedBy && isUuid(requestedBy) ? requestedBy : null,
+      pedidoRef: texto("pedido_ref", 64) ?? null,
       motivo: texto("motivo", 60),
       observacao: texto("observacao", 500),
       prioridade: texto("prioridade", 10) === "alta" ? "alta" : "normal",

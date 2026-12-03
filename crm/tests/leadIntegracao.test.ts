@@ -94,6 +94,19 @@ describe("POST /api/integracao/design escolhe o lead da conversa", () => {
     const jobs = await query<{ lead_id: string }>("SELECT lead_id FROM design_jobs");
     expect(jobs.map((j) => j.lead_id)).toEqual([doNumero]);
   });
+
+  it("pedido_ref do agente separa os jobs por pedido", async () => {
+    await criarLead({ phone: TEL });
+    for (const ref of ["pedido-a", "pedido-b", "pedido-a"]) {
+      const form = new FormData();
+      form.set("telefone", TEL);
+      form.set("origem", "LIA");
+      form.set("pedido_ref", ref);
+      expect((await DESIGN(new Request("http://x/api/integracao/design", { method: "POST", headers: { "x-crm-secret": SEGREDO }, body: form }))).status).toBe(200);
+    }
+    const jobs = await query<{ pedido_ref: string }>("SELECT pedido_ref FROM design_jobs ORDER BY created_at");
+    expect(jobs.map((j) => j.pedido_ref)).toEqual(["pedido-a", "pedido-b"]);
+  });
 });
 
 describe("POST /api/integracao/pedidos", () => {

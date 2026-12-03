@@ -188,8 +188,9 @@ describe("escalarPrevias", () => {
     const ev = await query<{ tipo: string }>("SELECT tipo FROM design_events WHERE job_id = $1", [jobId]);
     expect(ev.map((e) => e.tipo)).toContain("previas_anexadas");
     expect((await linha(v2.previaId))!.job_id).toBe(jobId);
-    const job = await one<{ briefing: string }>("SELECT briefing FROM design_jobs WHERE id = $1", [jobId]);
+    const job = await one<{ briefing: string; pedido_ref: string }>("SELECT briefing, pedido_ref FROM design_jobs WHERE id = $1", [jobId]);
     expect(job!.briefing).toContain("nas costas");
+    expect(job!.pedido_ref).toBe("pedido-1");
   });
 
   it("cliente recorrente com a mesma logo: a escalada ainda anexa a logo ao job novo", async () => {

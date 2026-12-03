@@ -76,6 +76,7 @@ type Previa = {
   posicao: string | null;
   instrucao: string | null;
   logo_arquivo: string;
+  pedido_ref: string;
   arquivo: string | null;
   base_arquivo: string | null;
   phone: string;
@@ -157,6 +158,7 @@ async function falhar(p: { id: string; tentativa: number }, pv: Previa, motivo: 
     await abrirOuAnexar({
       leadId: pv.lead_id,
       origem: "LIA",
+      pedidoRef: pv.pedido_ref,
       motivo: "previa_falhou",
       observacao: `Prévia automática da logo no produto ${pv.produto_nome} falhou (${motivo}).`,
       imagens: [{ bytes: await armazem().ler(pv.logo_arquivo), nome: `logo.${pv.logo_arquivo.split(".").pop()}`, recebidoEm: new Date().toISOString() }],
@@ -179,7 +181,7 @@ export async function processarPrevia(p: { id: string; tentativa: number }, deps
   };
   const pv = await one<Previa>(
     `SELECT v.id, v.lead_id, v.versao, v.produto_nome, v.produto_cor, v.produto_imagem_url, v.posicao, v.instrucao,
-       v.logo_arquivo, v.arquivo, b.arquivo AS base_arquivo, l.phone, l.agent_mode, l.assigned_to
+       v.logo_arquivo, v.pedido_ref, v.arquivo, b.arquivo AS base_arquivo, l.phone, l.agent_mode, l.assigned_to
      FROM design_previas v JOIN leads l ON l.id = v.lead_id LEFT JOIN design_previas b ON b.id = v.base_id
      WHERE v.id = $1`,
     [p.id]
