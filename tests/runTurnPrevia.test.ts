@@ -50,6 +50,24 @@ describe("prévia no fim do turno", () => {
     expect(s.historico.at(-1)?.content).toContain(FRASE);
   });
 
+  it("turno da estimativa com a logo já registrada acrescenta a frase depois do resumo (SP-21 de 02/12)", async () => {
+    const s = estado();
+    s.artes = [{ ref: "arte-1", arquivo: "data/artes/x/logo.png" }];
+    s.subprodutoParaProduto = { "sub-001-branco": "prod-001" };
+    const r = await runTurn(
+      "PF, Ana",
+      s,
+      new ScriptedLLM([
+        toolUse("preparar_orcamento", { tipo: "PF", nome: "Ana", itens: [{ subproduto_id: "sub-001-branco", quantidade: 50 }] }),
+        endTurn("Resumo. Me passa o e-mail?"),
+      ]),
+      new MockBrindeMeClient(),
+      new Logger(s.conversaId)
+    );
+    expect(r.response).toBe(`Resumo. Me passa o e-mail?\n\n${FRASE}`);
+    expect(pedidos).toHaveLength(1);
+  });
+
   it("turno que transferiu não acrescenta", async () => {
     const s = estado();
     const r = await turno(

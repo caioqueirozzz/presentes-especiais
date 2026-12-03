@@ -4,7 +4,7 @@ import { join, dirname } from "path";
 import { fileURLToPath } from "url";
 import type { LLMProvider, LLMMessage } from "../llm/types.js";
 import type { ConversationState, Mensagem } from "./state.js";
-import { addMessage, mensagensDoPedido } from "./state.js";
+import { addMessage, marcaDaMensagem, mensagensDoPedido } from "./state.js";
 import { tools, toolMap } from "../tools/index.js";
 import type { BrindeMeClient } from "../integrations/brindeme/client.js";
 import { Logger } from "../logging/logger.js";
@@ -24,6 +24,7 @@ import { pedirPreviaNoFimDoTurno } from "./previa.js";
 import { previaAjusteLigada } from "../tools/ajustarPrevia.js";
 import {
   MENSAGEM_CANCELAMENTO,
+  MENSAGEM_ORCAMENTO_PARA_EMITIR,
   MENSAGEM_TRANSFERENCIA,
   motivoForcado,
   transferirHumanoHandler,
@@ -216,6 +217,37 @@ function emailDoCliente(state: ConversationState, email: string): boolean {
   );
 }
 
+const normalizado = (t: string) => ` ${t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()} `;
+
+/** O nome do orçamento tem de ter vindo do cliente: já guardado ou escrito por ele (o do perfil do WhatsApp não vale: SP-21 de 02/12). */
+function nomeDoCliente(state: ConversationState, nome: string): boolean {
+  const n = normalizado(nome);
+  if (n.trim().length < 2) return false;
+  return (
+    (state.cliente.nome !== undefined && normalizado(state.cliente.nome) === n) ||
+    state.historico.some((m) => m.role === "user" && normalizado(m.content).includes(n))
+  );
+}
+
+/**
+ * Com mais de uma opção na tela, a estimativa de uma delas precisa citar o que o cliente escreveu depois da lista
+ * (SP-21 de 02/12: com 3 canecas mostradas, a Lia estimava a primeira quando o cliente só deu o nome).
+ */
+function escolhaDoCliente(state: ConversationState, dados: { itens: { subproduto_id: string }[]; escolha_do_cliente?: string }): boolean {
+  const opcoes = state.ultimasOpcoes ?? [];
+  if (opcoes.length < 2) return true;
+  const daLista = dados.itens.some((i) => opcoes.some((o) => o.cores?.some((c) => c.subproduto_id === i.subproduto_id)));
+  if (!daLista) return true;
+  const escolha = normalizado(dados.escolha_do_cliente ?? "");
+  if (escolha.trim().length < 2) return false;
+  const doCliente = state.historico.filter((m) => m.role === "user");
+  const lista = doCliente.map((m) => marcaDaMensagem(m.content)).lastIndexOf(state.ultimasOpcoesApos ?? "");
+  return doCliente.slice(lista + 1).some((m) => normalizado(m.content).includes(escolha));
+}
+
+const chaveDaEntrada = (dados: unknown) =>
+  JSON.stringify(((dados as { itens?: { subproduto_id: string; quantidade: number }[] } | undefined)?.itens ?? []).map((i) => `${i.subproduto_id}:${i.quantidade}`).sort());
+
 export async function runTurn(
   userMessage: string,
   state: ConversationState,
@@ -297,6 +329,8 @@ export async function runTurn(
   let arquivoTratado = false;
   /** O resumo do orçamento pediu "pode enviar?": um "sim" à pergunta de design viraria a confirmação. */
   let pediuConfirmacao = false;
+  // Itens da estimativa já feita neste turno: outra estimativa no mesmo turno é escolha que só o cliente faz (SP-21 de 02/12)
+  let itensEstimados: string | undefined;
   const resultado = (response: string | null): TurnResult => ({
     response,
     toolsCalled,
@@ -386,8 +420,33 @@ export async function runTurn(
             instrucao_ao_agente: `Antes do resumo do orçamento, mande ao cliente esta pergunta, com estas palavras, e espere a resposta: "${PERGUNTA_DE_DESIGN}" Não mostre o resumo neste turno; depois que ele responder, chame preparar_orcamento de novo.`,
           };
           error = "pergunte_a_arte_antes";
+        } else if (toolName === "preparar_orcamento" && itensEstimados !== undefined && itensEstimados !== chaveDaEntrada(entrada.data)) {
+          output = {
+            erro: "uma_estimativa_por_vez",
+            instrucao_ao_agente:
+              "Já há uma estimativa neste turno. Não estime outro produto: mostre a que já saiu ou, se o cliente ainda não escolheu, pergunte qual produto e cor ele quer.",
+          };
+          error = "uma_estimativa_por_vez";
+        } else if (toolName === "preparar_orcamento" && !escolhaDoCliente(state, entrada.data as Parameters<typeof escolhaDoCliente>[1])) {
+          output = {
+            erro: "escolha_nao_informada",
+            instrucao_ao_agente:
+              "O cliente ainda não escolheu entre as opções mostradas (pedir o produto, mandar a logo, dar o nome ou pedir o orçamento não é escolher). Pergunte qual das opções ele quer; quando ele responder, chame preparar_orcamento de novo com escolha_do_cliente = o trecho em que ele escolheu.",
+          };
+          error = "escolha_nao_informada";
+        } else if (toolName === "preparar_orcamento" && !nomeDoCliente(state, (entrada.data as { nome: string }).nome)) {
+          output = {
+            erro: "nome_nao_informado",
+            instrucao_ao_agente:
+              "O cliente não escreveu esse nome nesta conversa (o nome do perfil do WhatsApp não vale para o orçamento). Peça o nome dele (ou o da empresa, se for PJ) e chame preparar_orcamento de novo com o nome que ele der.",
+          };
+          error = "nome_nao_informado";
         } else {
-          const dados = entrada.data as { email?: string };
+          const dados = entrada.data as { email?: string; nome?: string };
+          if (toolName === "registrar_contexto" && dados.nome?.trim() && !nomeDoCliente(state, dados.nome)) {
+            logger.log({ type: "state_change", change: "nome_nao_informado_removido" });
+            delete dados.nome;
+          }
           if (toolName === "preparar_orcamento" && dados.email && !emailDoCliente(state, dados.email)) {
             // E-mail que o cliente não escreveu (inventado, "", "indisponivel": eval 39 e SP-01 de 01/12) sai: a estimativa vai sem ele.
             logger.log({ type: "state_change", change: "email_nao_informado_removido" });
@@ -508,7 +567,10 @@ export async function runTurn(
 
         const status = (output as { status?: unknown } | null)?.status;
         if (TRATAM_O_ARQUIVO[toolName] !== undefined && status === TRATAM_O_ARQUIVO[toolName]) arquivoTratado = true;
-        if (toolName === "preparar_orcamento" && (status === "estimativa_pronta" || status === "ficha_ja_apresentada")) pediuConfirmacao = true;
+        if (toolName === "preparar_orcamento" && (status === "estimativa_pronta" || status === "ficha_ja_apresentada")) {
+          pediuConfirmacao = true;
+          itensEstimados ??= chaveDaEntrada(entrada?.data);
+        }
         if (EFEITOS[toolName] !== undefined && status === EFEITOS[toolName]) opcoes.aoEfeito?.();
         if (toolName === "iniciar_novo_pedido" && status === EFEITOS.iniciar_novo_pedido) pedidoAbertoNoTurno = true;
 
@@ -599,6 +661,8 @@ export async function runTurn(
         }
       }
 
+      if (transferred && transferencia?.motivo === "orcamento_para_emitir") text = MENSAGEM_ORCAMENTO_PARA_EMITIR;
+
       // O resumo do orçamento vai como veio, com tópicos e valores: não passa pelo filtro.
       const comResumo = toolsCalled.some((t) => t.name === "preparar_orcamento");
       // Só na busca: o detalhar traz avisos (sem estoque, abaixo do mínimo, sem quantidade) que o texto precisa dizer.
@@ -628,8 +692,9 @@ export async function runTurn(
         logger.log({ type: "state_change", change: "perguntas_de_design" });
       }
 
-      // Prévia automática: o resumo do orçamento e o job de design têm a vez; a prévia sai no turno seguinte
-      if (!transferred && !pediuConfirmacao && !toolsCalled.some((t) => t.name === "encaminhar_design")) {
+      // Prévia automática: o job de design tem a vez. No turno da estimativa ela vai junto: no seguinte a confirmação transfere
+      // e a prévia nunca saía (SP-21 de 02/12)
+      if (!transferred && !toolsCalled.some((t) => t.name === "encaminhar_design")) {
         const frase = await pedirPreviaNoFimDoTurno(state, client, logger);
         opcoes.signal?.throwIfAborted();
         if (frase) text = [text, frase].filter(Boolean).join("\n\n");

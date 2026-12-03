@@ -114,9 +114,8 @@ No fim do turno, no mesmo ponto das perguntas de design (`runTurn.ts`, depois da
 pede a prévia quando tudo isto vale junto:
 
 1. a conversa é do WhatsApp (`state.canal === "whatsapp"`) e o modo é `ia`;
-2. o turno não transferiu, não chamou `encaminhar_design` e não pediu confirmação do orçamento
-   (`pediuConfirmacao`). O resumo do orçamento é a mensagem mais importante do turno e não divide espaço com a
-   frase da prévia; a prévia sai no turno seguinte;
+2. o turno não transferiu e não chamou `encaminhar_design`. No turno do resumo do orçamento a frase vai depois
+   dele (mudado em 02/12: no turno seguinte a confirmação transfere, e a prévia nunca saía — SP-21);
 3. há uma arte registrada no pedido atual (`state.artes`) cujo arquivo é PNG, JPEG, WEBP ou SVG, pelo `mime` do
    `arquivosRecebidos` correspondente. PDF não dispara;
 4. há um produto inequívoco (§5.2);
@@ -459,7 +458,7 @@ Agente:
   - dispara com arte PNG + 1 produto detalhado;
   - não dispara com 2 detalhados sem orçamento;
   - não dispara com arte PDF;
-  - não dispara no turno que transferiu ou que pediu confirmação;
+  - não dispara no turno que transferiu;
   - não dispara de novo para o mesmo par;
   - dispara para um produto novo;
   - CRM fora: sem frase e sem marcar o par;

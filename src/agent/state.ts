@@ -101,6 +101,8 @@ export interface ConversationState {
   nomesProdutos?: Record<string, string>;
   /** A última lista de buscar_produtos, na ordem mostrada: é a que "a primeira opção" aponta. */
   ultimasOpcoes?: Array<{ id: string; nome: string; cores?: CorDoProduto[] }>;
+  /** Marca da última mensagem do cliente quando a lista foi mostrada: a escolha tem de vir depois dela. */
+  ultimasOpcoesApos?: string;
   /** Os últimos de detalhar_produto, o mais recente primeiro: sem isto o subproduto_id da cor some no turno seguinte. */
   produtosDetalhados?: ProdutoDetalhado[];
   /**
@@ -213,8 +215,10 @@ export function addMessage(
  */
 export function marcaUltimaMensagemCliente(state: ConversationState): string {
   const m = [...state.historico].reverse().find((x) => x.role === "user");
-  return m ? createHash("sha256").update(m.content.trim()).digest("hex").slice(0, 16) : "";
+  return m ? marcaDaMensagem(m.content) : "";
 }
+
+export const marcaDaMensagem = (conteudo: string) => createHash("sha256").update(conteudo.trim()).digest("hex").slice(0, 16);
 
 /** O fim da conversa para o atendente, no formato que o WhatsApp mostra (o cliente recebeu assim, não em Markdown). */
 export function ultimasMensagens(state: ConversationState): string {

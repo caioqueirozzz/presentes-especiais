@@ -19,8 +19,9 @@ describe("preparar_orcamento só com o e-mail que o cliente deu (eval 39; desde 
   it("e-mail que o cliente não escreveu: sai da chamada, a estimativa sai sem ele e pede o e-mail (SP-01 de 01/12)", async () => {
     await usarIndiceDoMock();
     const state = createInitialState("5583999990000");
+    state.cliente.nome = "Cliente";
     const llm = new ScriptedLLM([
-      toolUse("buscar_produtos", { consulta: "caneca", quantidade: 50 }),
+      toolUse("detalhar_produto", { produto_id: "prod-001", quantidade: 50 }),
       preparar("cliente@example.com"),
       endTurn("Me passa seu nome e e-mail?"),
     ]);
@@ -35,8 +36,9 @@ describe("preparar_orcamento só com o e-mail que o cliente deu (eval 39; desde 
   it("e-mail que só aparece dentro de outro (ana@x.com em banana@x.com): não conta", async () => {
     await usarIndiceDoMock();
     const state = createInitialState("5583999990000");
+    state.cliente.nome = "Cliente";
     const llm = new ScriptedLLM([
-      toolUse("buscar_produtos", { consulta: "caneca", quantidade: 50 }),
+      toolUse("detalhar_produto", { produto_id: "prod-001", quantidade: 50 }),
       preparar("ana@x.com"),
       endTurn("Me passa seu e-mail?"),
     ]);
@@ -47,8 +49,9 @@ describe("preparar_orcamento só com o e-mail que o cliente deu (eval 39; desde 
   it("e-mail escrito pelo cliente (em qualquer mensagem, sem caixa): prepara", async () => {
     await usarIndiceDoMock();
     const state = createInitialState("5583999990000");
+    state.cliente.nome = "Cliente";
     const llm = new ScriptedLLM([
-      toolUse("buscar_produtos", { consulta: "caneca", quantidade: 50 }),
+      toolUse("detalhar_produto", { produto_id: "prod-001", quantidade: 50 }),
       preparar("joao@teste.com"),
       endTurn("Resumo. Posso enviar?"),
     ]);
@@ -60,8 +63,9 @@ describe("preparar_orcamento só com o e-mail que o cliente deu (eval 39; desde 
   it("e-mail seguido de pontuação (ana@x.com? / [ana@x.com]!): conta", async () => {
     await usarIndiceDoMock();
     const state = createInitialState("5583999990000");
+    state.cliente.nome = "Cliente";
     const llm = new ScriptedLLM([
-      toolUse("buscar_produtos", { consulta: "caneca", quantidade: 50 }),
+      toolUse("detalhar_produto", { produto_id: "prod-001", quantidade: 50 }),
       preparar("ana@x.com"),
       endTurn("Resumo. Posso enviar?"),
     ]);
@@ -72,8 +76,9 @@ describe("preparar_orcamento só com o e-mail que o cliente deu (eval 39; desde 
   it("confirmação sem e-mail não envia: transferir pede o e-mail", async () => {
     await usarIndiceDoMock();
     const state = createInitialState("5583999990000");
+    state.cliente.nome = "Cliente";
     await runTurn("50 canecas brancas, PF, Ana", state, new ScriptedLLM([
-      toolUse("buscar_produtos", { consulta: "caneca", quantidade: 50 }),
+      toolUse("detalhar_produto", { produto_id: "prod-001", quantidade: 50 }),
       preparar(""),
       endTurn("Resumo. Me passa o e-mail para enviar?"),
     ]), new MockBrindeMeClient(), new Logger(state.conversaId));
@@ -86,8 +91,9 @@ describe("preparar_orcamento só com o e-mail que o cliente deu (eval 39; desde 
   it("e-mail na mensagem seguinte completa a mesma ficha e manda enviar", async () => {
     await usarIndiceDoMock();
     const state = createInitialState("5583999990000");
+    state.cliente.nome = "Cliente";
     await runTurn("50 canecas brancas, PF, Ana", state, new ScriptedLLM([
-      toolUse("buscar_produtos", { consulta: "caneca", quantidade: 50 }),
+      toolUse("detalhar_produto", { produto_id: "prod-001", quantidade: 50 }),
       preparar(""),
       endTurn("Resumo. Me passa o e-mail para enviar?"),
     ]), new MockBrindeMeClient(), new Logger(state.conversaId));
@@ -103,12 +109,37 @@ describe("preparar_orcamento só com o e-mail que o cliente deu (eval 39; desde 
   it("sem o campo, usa o e-mail que o cliente já deu na conversa (replay de 02/12)", async () => {
     await usarIndiceDoMock();
     const state = createInitialState("5583999990000");
+    state.cliente.nome = "Cliente";
     state.cliente.email = "ana@exemplo.com";
     await runTurn("50 canecas brancas, PF, Ana", state, new ScriptedLLM([
-      toolUse("buscar_produtos", { consulta: "caneca", quantidade: 50 }),
+      toolUse("detalhar_produto", { produto_id: "prod-001", quantidade: 50 }),
       toolUse("preparar_orcamento", { tipo: "PF", nome: "Ana", itens: [{ subproduto_id: "sub-001-branco", quantidade: 50 }] }),
       endTurn("Resumo. Posso enviar?"),
     ]), new MockBrindeMeClient(), new Logger(state.conversaId));
     expect(state.fichaPedido?.resumo.email).toBe("ana@exemplo.com");
+  });
+});
+
+describe("envio do orçamento à equipe: frase fixa (SP-21 de 02/12)", () => {
+  afterEach(() => {
+    setProductIndexStore(null);
+    setOccasionTagStore(null);
+  });
+
+  it("transferir com orcamento_para_emitir: o cliente recebe a frase fixa, não a do modelo", async () => {
+    await usarIndiceDoMock();
+    const { MENSAGEM_ORCAMENTO_PARA_EMITIR } = await import("../src/tools/transferirHumano.js");
+    const state = createInitialState("5583999990000");
+    state.cliente.nome = "Cliente";
+    await runTurn("50 canecas brancas, PF, ana@exemplo.com", state, new ScriptedLLM([
+      toolUse("detalhar_produto", { produto_id: "prod-001", quantidade: 50 }),
+      preparar("ana@exemplo.com"),
+      endTurn("Resumo. Posso enviar?"),
+    ]), new MockBrindeMeClient(), new Logger(state.conversaId));
+    const r = await runTurn("pode enviar", state, new ScriptedLLM([
+      toolUse("transferir_humano", { motivo: "orcamento_para_emitir", prioridade: "normal" }),
+      endTurn("O orçamento foi enviado para o seu e-mail!"),
+    ]), new MockBrindeMeClient(), new Logger(state.conversaId));
+    expect(r.response).toBe(MENSAGEM_ORCAMENTO_PARA_EMITIR);
   });
 });

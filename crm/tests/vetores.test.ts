@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { organizarVetores } from "@/components/design/vetores";
+import { contagemDosVetores, organizarVetores } from "@/components/design/vetores";
 import type { AssetDetalhe, MetaVetor } from "@/lib/design";
 
 let seq = 0;
@@ -46,5 +46,15 @@ describe("organizarVetores", () => {
   });
   it("sem SVG: versão 0 e listas vazias", () => {
     expect(organizarVetores([])).toMatchObject({ versao: 0, elementos: [], baixos: [], inteiras: [] });
+  });
+});
+
+describe("contagemDosVetores", () => {
+  it("só a imagem inteira: não diz 0 elementos (SP-21 de 02/12)", () => {
+    expect(contagemDosVetores(organizarVetores([svg(78, "A", { origem: "imagem_inteira" })]))).toBe("Só a imagem inteira");
+  });
+  it("com elementos: conta elementos e classes, e a imagem inteira à parte", () => {
+    expect(contagemDosVetores(organizarVetores([svg(80, "A"), svg(60, "B"), svg(90, "A", { origem: "imagem_inteira" })]))).toBe("2 elementos · 1 A · 1 B · imagem inteira");
+    expect(contagemDosVetores(organizarVetores([svg(80, "A")]))).toBe("1 elemento · 1 A · 0 B");
   });
 });

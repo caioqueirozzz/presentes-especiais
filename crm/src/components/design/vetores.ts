@@ -26,3 +26,10 @@ export function organizarVetores(assets: AssetDetalhe[]): Vetores {
     versao,
   };
 }
+
+/** Cabeçalho do card: a imagem inteira conta à parte, para não dizer "0 elementos" com um SVG na tela. */
+export function contagemDosVetores(v: Vetores): string {
+  const { total, A, B } = v.contagem;
+  if (total === 0) return v.inteiras.length ? "Só a imagem inteira" : "0 elementos";
+  return `${total} ${total === 1 ? "elemento" : "elementos"} · ${A} A · ${B} B${v.inteiras.length ? " · imagem inteira" : ""}`;
+}

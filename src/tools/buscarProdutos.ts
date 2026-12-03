@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { BrindeMeClient } from "../integrations/brindeme/client.js";
-import { discutirProduto, mensagensDoPedido, type ConversationState } from "../agent/state.js";
+import { discutirProduto, marcaUltimaMensagemCliente, mensagensDoPedido, type ConversationState } from "../agent/state.js";
 import type { IndiceCatalogo, ProductIndexStore } from "../catalogo/indice.js";
 import { FileOccasionTagStore, rotuloDaOcasiao, type OccasionTagStore } from "../catalogo/ocasioes.js";
 import { recomendar, type Ajuste, type Recomendacao } from "../catalogo/recomendar.js";
@@ -89,7 +89,7 @@ const ROTULO_MOTIVO: Record<MotivoInelegivel, string> = {
 };
 
 const INSTRUCAO_CARTOES =
-  'Os cartões (foto, nome, cores, preço e condição para mais unidades) já vão ao cliente antes da sua mensagem. Não copie nem redigite o cartão (nome, cores, preço por unidade, condição, foto). total_se_o_cliente_perguntar: não cite; diga só se ele perguntar o total. Se o cliente pediu orçamento e já deu produto, cor, quantidade, PF ou PJ e nome, chame preparar_orcamento agora com o subproduto_id dessa cor (o e-mail pode faltar: a estimativa sai sem ele e você pede junto); faltando PF ou PJ ou nome, peça, nunca invente. Senão, apresente em uma frase e pergunte qual agrada ou qual cor. Cartão com "Valor a confirmar com a equipe": se o cliente quiser fechar esse produto, transfira com transferir_humano.';
+  'Os cartões (foto, nome, cores, preço e condição para mais unidades) já vão ao cliente antes da sua mensagem. Não copie nem redigite o cartão (nome, cores, preço por unidade, condição, foto). total_se_o_cliente_perguntar: não cite; diga só se ele perguntar o total. Se o cliente já escolheu uma destas opções (pelo nome, pela posição ou por um detalhe que só ela tem), a cor, PF ou PJ e o nome, chame preparar_orcamento agora com o subproduto_id dessa cor (o e-mail pode faltar); faltando algo, peça, nunca invente. Senão, apresente em uma frase e pergunte qual agrada. Cartão com "Valor a confirmar com a equipe": se o cliente quiser fechar esse produto, transfira com transferir_humano.';
 
 function explicar(eliminadosPor: Partial<Record<MotivoInelegivel, number>>): string {
   const partes = (Object.keys(ROTULO_MOTIVO) as MotivoInelegivel[])
@@ -198,6 +198,7 @@ function formatar(r: Recomendacao, input: BuscarProdutosInput, state: Conversati
         discutirProduto(state, produto.id, produto.nome);
       }
       // Com as cores: o turno seguinte ("aceito", "pode ser essa") precisa do subproduto_id, não do id do produto (#28).
+      state.ultimasOpcoesApos = marcaUltimaMensagemCliente(state);
       state.ultimasOpcoes = r.itens.map(({ produto, oferta }) => ({
         id: produto.id,
         nome: produto.nome,

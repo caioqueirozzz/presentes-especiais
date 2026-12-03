@@ -22,6 +22,7 @@ export const prepararOrcamentoSchema = z.object({
   prazo_desejado: z.string().max(100).optional().describe("Prazo nas palavras do cliente, sem converter para data (ex.: 'até 20/11'); omita se ele não disse"),
   personalizacao: z.string().max(200).optional().describe("Se já tem a arte e quantas cores, ou se precisa de arte; omita se ele não disse"),
   observacoes: z.string().max(300).optional().describe("Observações adicionais (máx. 300 chars)"),
+  escolha_do_cliente: z.string().max(200).optional().describe("Trecho da mensagem em que o cliente escolheu este produto entre as opções mostradas, com as palavras dele (ex.: 'a primeira', 'quero a de 44,89'). Obrigatório quando você mostrou mais de uma opção"),
 });
 
 export type PrepararOrcamentoInput = z.infer<typeof prepararOrcamentoSchema>;
@@ -215,6 +216,12 @@ export async function prepararOrcamentoHandler(
       anterior.resumo.tipo === input.tipo &&
       (emailNovo || anterior.resumo.email.toLowerCase() === email.toLowerCase()) &&
       chaveDosItens(anterior.resumo.itens) === chaveDosItens(itensSumario);
+
+    // O nome chega conferido (runTurn): a correção do cliente entra na ficha que vai à equipe (SP-21 de 02/12)
+    if (mesmoPedido && marcaUltimaMensagemCliente(state) !== anterior.mensagemDoResumo) {
+      anterior.resumo.nome = input.nome;
+      state.cliente.nome = input.nome;
+    }
 
     if (mesmoPedido && emailNovo && marcaUltimaMensagemCliente(state) !== anterior.mensagemDoResumo) {
       anterior.resumo.email = email;

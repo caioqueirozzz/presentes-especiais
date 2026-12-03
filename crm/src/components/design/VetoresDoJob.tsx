@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Card } from "@/components/ui";
 import type { AssetDetalhe } from "@/lib/design";
-import { organizarVetores } from "./vetores";
+import { contagemDosVetores, organizarVetores } from "./vetores";
 
 const SELO = {
   A: { titulo: "Pronto para uso", classe: "bg-green-50 text-green-800" },
@@ -55,7 +55,6 @@ const Grade = ({ lista }: { lista: AssetDetalhe[] }) => (
 export function VetoresDoJob({ status, assets }: { status: string | null; assets: AssetDetalhe[] }) {
   const [verBaixos, setVerBaixos] = useState(false);
   const v = organizarVetores(assets);
-  const { contagem } = v;
 
   let vazio: string | null = null;
   if (!v.versao) {
@@ -88,7 +87,7 @@ export function VetoresDoJob({ status, assets }: { status: string | null; assets
           {status === "PENDENTE" && v.versao > 0 && "Atualizando os vetores… · "}
           {status === "SEM_ELEMENTOS" && v.versao > 0 && "Nenhum elemento na última vetorização · "}
           {status === "FALHOU" && v.versao > 0 && "A última vetorização falhou · "}
-          {v.versao > 0 && `${contagem.total} ${contagem.total === 1 ? "elemento" : "elementos"} · ${contagem.A} A · ${contagem.B} B`}
+          {v.versao > 0 && contagemDosVetores(v)}
         </span>
       </div>
       {vazio && <p className="text-[13px] text-on-surface-variant">{vazio}</p>}

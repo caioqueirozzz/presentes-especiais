@@ -37,6 +37,10 @@ export type TransferirHumanoInput = z.infer<typeof transferirHumanoSchema>;
 
 export type MotivoTransferencia = (typeof MOTIVOS)[number];
 
+/** O orçamento ainda vai ser emitido pela equipe: o modelo dizia que já tinha ido ao e-mail (SP-21 de 02/12). */
+export const MENSAGEM_ORCAMENTO_PARA_EMITIR =
+  "Perfeito! Passei sua estimativa para a nossa equipe, que vai emitir o orçamento e falar com você por aqui.";
+
 export const MENSAGEM_TRANSFERENCIA =
   "Vou te conectar com um atendente agora. Em instantes alguém da nossa equipe entrará em contato! 😊";
 
