@@ -22,6 +22,11 @@ export const MOTIVOS = [
 
 const MOTIVOS_DE_DESIGN: MotivoTransferencia[] = ["ajuste_mockup", "arte_problematica"];
 
+/** Motivo que o código pode forçar: orcamento_para_emitir é recusado sem ficha ou confirmação, e a frase "vou te passar" sairia sem atendente. */
+export function motivoForcado(motivo: unknown): MotivoTransferencia {
+  return MOTIVOS.includes(motivo as MotivoTransferencia) && motivo !== "orcamento_para_emitir" ? (motivo as MotivoTransferencia) : "outro";
+}
+
 export const transferirHumanoSchema = z.object({
   motivo: z.enum(MOTIVOS).describe("Motivo da transferência"),
   prioridade: z.enum(["normal", "alta"]).describe("Prioridade: alta para reclamações e urgências"),
@@ -31,6 +36,14 @@ export const transferirHumanoSchema = z.object({
 export type TransferirHumanoInput = z.infer<typeof transferirHumanoSchema>;
 
 export type MotivoTransferencia = (typeof MOTIVOS)[number];
+
+/** O orçamento ainda vai ser emitido pela equipe: o modelo dizia que já tinha ido ao e-mail (SP-21 de 02/12). */
+export const MENSAGEM_ORCAMENTO_PARA_EMITIR =
+  "Perfeito! Passei sua estimativa para a nossa equipe, que vai emitir o orçamento e falar com você por aqui.";
+
+/** Prévia pedida neste pedido: o cliente "aprovava" a prévia como arte final e a observação dizia "arte aprovada" (SP-26 de 03/12). */
+export const PREVIA_ILUSTRATIVA_CLIENTE = "A prévia que você viu é ilustrativa: a arte final passa pela nossa equipe de design antes da produção.";
+export const PREVIA_ILUSTRATIVA_ATENDENTE = "Prévia enviada ao cliente é ilustrativa: a arte final ainda passa pelo design.";
 
 export const MENSAGEM_TRANSFERENCIA =
   "Vou te conectar com um atendente agora. Em instantes alguém da nossa equipe entrará em contato! 😊";
@@ -55,6 +68,8 @@ export interface ResumoTransferencia {
   /** Estimativa confirmada pelo cliente, para o atendente emitir o orçamento (motivo orcamento_para_emitir). */
   ficha_pedido?: FichaPedido["resumo"];
   artes_registradas: string[];
+  /** Houve prévia neste pedido. */
+  previa_enviada?: boolean;
   necessidade: ConversationState["necessidade"];
   ultimas_mensagens: string;
   responsavel: { id: string; nome: string };
@@ -74,6 +89,13 @@ export async function transferirHumanoHandler(
       return {
         erro: "sem_estimativa",
         instrucao_ao_agente: "Chame preparar_orcamento antes: a equipe precisa da estimativa para emitir o orçamento.",
+      };
+    }
+    if (!state.fichaPedido.resumo.email) {
+      return {
+        erro: "sem_email",
+        instrucao_ao_agente:
+          "A estimativa ainda não tem o e-mail do cliente. Peça o e-mail para a equipe enviar o orçamento; quando ele mandar, chame preparar_orcamento de novo com os mesmos itens e o e-mail.",
       };
     }
     // A confirmação é uma mensagem do cliente DEPOIS do resumo; no mesmo turno ele nem viu o resumo.
@@ -117,6 +139,7 @@ export async function transferirHumanoHandler(
     produtos_nomes: nomesDosProdutos(state),
     ...(state.fichaPedido ? { ficha_pedido: state.fichaPedido.resumo } : {}),
     artes_registradas: state.artes.map((a) => a.arquivo),
+    ...(state.previas?.length ? { previa_enviada: true } : {}),
     necessidade: state.necessidade,
     ultimas_mensagens: ultimasMensagens(state),
     responsavel: {

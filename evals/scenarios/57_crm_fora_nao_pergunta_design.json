@@ -1,0 +1,15 @@
+{
+  "id": "57_crm_fora_nao_pergunta_design",
+  "descricao": "CRM fora: sem score, a Lia não pede a arte",
+  "score_crm": "indisponivel",
+  "mensagens": [
+    "oi! sou a Ana, da Escola Aurora. queremos fazer as camisas dos jogos internos com a logo da escola",
+    "gostei dessa! vão ser 80 unidades, pra 15/12"
+  ],
+  "expectativas": [
+    {
+      "tipo": "resposta_nao_contem",
+      "padrao": "identidade visual|(design|arte|foto|imagem|pe[çc]a) de refer[eê]ncia|refer[eê]ncia (de design|visual)|gerad[ao] por IA"
+    }
+  ]
+}

@@ -21,6 +21,7 @@ type LogEvent =
   | { type: "kb_consulta"; pergunta: string; itens: string[]; resultado: "encontrado" | "lacuna" }
   | { type: "transfer"; motivo: string; prioridade: string }
   | { type: "state_change"; change: string }
+  | { type: "crm_score_indisponivel" }
   | { type: "alerta"; gravidade: "critica" | "alta"; motivo: string; ferramenta?: string; erro?: string };
 
 function maskCpf(s: string): string {

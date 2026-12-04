@@ -26,6 +26,7 @@ export interface ClienteRotulo {
         messages: Array<{ role: "system" | "user"; content: string }>;
         response_format?: { type: "json_object" };
         max_completion_tokens?: number;
+        temperature?: number;
       }): Promise<{ choices: Array<{ message: { content: string | null } }> }>;
     };
   };

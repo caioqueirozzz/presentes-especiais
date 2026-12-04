@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { readFileSync } from "fs";
 import { join } from "path";
-import { MAX_RODADAS_DE_FERRAMENTA, montarJanela, runTurn } from "../src/agent/runTurn.js";
+import { MARCO_DO_PEDIDO_NOVO, MAX_RODADAS_DE_FERRAMENTA, montarJanela, runTurn } from "../src/agent/runTurn.js";
 import { createInitialState, type ConversationState, type Mensagem } from "../src/agent/state.js";
 import { MockBrindeMeClient } from "../src/integrations/brindeme/mockClient.js";
 import { Logger } from "../src/logging/logger.js";
@@ -31,6 +31,19 @@ describe("montarJanela (histórico que vai ao modelo)", () => {
     expect(montarJanela(historico, "e aí?")).toEqual([{ role: "user", content: "oi\n\ne aí?" }]);
   });
 
+  describe("aviso do pedido atual", () => {
+    it("histórico cortado no pedido: a primeira mensagem leva o aviso", () => {
+      const janela = montarJanela([m("user", "quero fazer um novo pedido")], "quero fazer um novo pedido", true);
+      expect(janela).toEqual([{ role: "user", content: `${MARCO_DO_PEDIDO_NOVO}
+
+quero fazer um novo pedido` }]);
+    });
+
+    it("sem corte no pedido: sem aviso", () => {
+      expect(montarJanela([m("user", "chaveiros")], "chaveiros")).toEqual([{ role: "user", content: "chaveiros" }]);
+    });
+  });
+
   it("janela cortada que começa numa resposta ganha a abertura do cliente", () => {
     const historico: Mensagem[] = [];
     for (let i = 0; i < 25; i++) historico.push(m("user", `p${i}`), m("assistant", `r${i}`));
@@ -38,6 +51,16 @@ describe("montarJanela (histórico que vai ao modelo)", () => {
     const janela = montarJanela(historico, "nova");
     expect(janela[0].role).toBe("user");
     expect(janela.every((x, i) => i === 0 || x.role !== janela[i - 1].role)).toBe(true);
+  });
+
+  it("leva só as 20 últimas mensagens: com mais, o modelo copiava respostas antigas sem chamar ferramenta (testes de 01/12)", () => {
+    const historico: Mensagem[] = [];
+    for (let i = 0; i < 25; i++) historico.push(m("user", `p${i}`), m("assistant", `r${i}`));
+    historico.push(m("user", "nova"));
+    const janela = montarJanela(historico, "nova");
+    const conteudos = janela.map((x) => x.content);
+    expect(conteudos).toContain("r15");
+    expect(conteudos).not.toContain("p15");
   });
 });
 
@@ -147,6 +170,109 @@ describe("runTurn — Fase 4", () => {
     const r = await runTurn("oi", state, new ScriptedLLM([endTurn("Olá!")]), new MockBrindeMeClient(), new Logger(state.conversaId));
     expect(r.lacunas).toEqual([]);
     expect(r.transferencia).toBeUndefined();
+  });
+
+  describe("marcador interno (SP-05 e SP-08 de 01/12)", () => {
+    const AVISO = "[aviso do sistema, não do cliente]";
+    const cobrancas = (llm: ScriptedLLM) =>
+      llm.seen.flat().filter((m) => typeof m.content === "string" && m.content.startsWith(AVISO) && m.content.includes("anotação interna")).length;
+    const rodar = async (llm: ScriptedLLM, msg = "quero fazer um novo pedido") => {
+      const state = createInitialState(TEL);
+      return { r: await runTurn(msg, state, llm, new MockBrindeMeClient(), new Logger(state.conversaId)), state };
+    };
+
+    it("resposta que é só o marcador: cobra uma vez e manda a resposta refeita", async () => {
+      const llm = new ScriptedLLM([endTurn("[Atendente devolveu o atendimento à IA]"), endTurn("Oi! O que você procura?")]);
+      const { r } = await rodar(llm);
+      expect(r.response).toBe("Oi! O que você procura?");
+      expect(cobrancas(llm)).toBe(1);
+    });
+
+    it("modelo insiste: a linha do marcador sai mesmo assim", async () => {
+      const llm = new ScriptedLLM([endTurn("[Atendente devolveu o atendimento à IA]"), endTurn("[Atendente]: Oi! Tudo bem?")]);
+      const { r } = await rodar(llm);
+      expect(r.response).not.toContain("[");
+      expect(r.response).toContain("Oi! Tudo bem?");
+    });
+
+    it("marcador da prévia também", async () => {
+      const t = "[Prévia enviada ao cliente: Camisa Dray Fit, versão 1]\n\nGostou?";
+      const { r } = await rodar(new ScriptedLLM([endTurn(t), endTurn(t)]));
+      expect(r.response).toBe("Gostou?");
+    });
+
+    it("com prévia no pedido e o ajuste ligado, a cobrança lembra de ajustar_previa (SP-25 de 03/12)", async () => {
+      const antes = process.env.PREVIA_AJUSTE;
+      process.env.PREVIA_AJUSTE = "1";
+      try {
+        const state = createInitialState(TEL);
+        state.previas = [{ arteRef: "arte-1", produtoId: "prod-001", produtoNome: "Caneca", pedidas: 1, ultimaId: "pv-1" }];
+        const t = "[Prévia enviada ao cliente: Caneca, versão 2]\n\nPronto!";
+        const llm = new ScriptedLLM([endTurn(t), endTurn("Certo!")]);
+        await runTurn("muda pra cor branca", state, llm, new MockBrindeMeClient(), new Logger(state.conversaId));
+        const cobranca = llm.seen.flat().find((m) => typeof m.content === "string" && m.content.includes("anotação interna"));
+        expect(String(cobranca?.content)).toContain("ajustar_previa");
+      } finally {
+        if (antes === undefined) delete process.env.PREVIA_AJUSTE;
+        else process.env.PREVIA_AJUSTE = antes;
+      }
+    });
+
+    it("sem prévia no pedido, a cobrança não fala de ajustar_previa", async () => {
+      const llm = new ScriptedLLM([endTurn("[Atendente devolveu o atendimento à IA]"), endTurn("Oi!")]);
+      await rodar(llm);
+      const cobranca = llm.seen.flat().find((m) => typeof m.content === "string" && m.content.includes("anotação interna"));
+      expect(String(cobranca?.content)).not.toContain("ajustar_previa");
+    });
+
+    it("texto com colchete no meio passa sem cobrança", async () => {
+      const llm = new ScriptedLLM([endTurn("Temos a caneca [modelo 2024] em azul.")]);
+      const { r } = await rodar(llm);
+      expect(r.response).toBe("Temos a caneca [modelo 2024] em azul.");
+      expect(cobrancas(llm)).toBe(0);
+    });
+
+    it("mensagem do cliente com colchetes não dispara", async () => {
+      const llm = new ScriptedLLM([endTurn("Claro!")]);
+      const { r } = await rodar(llm, "[urgente] quero canecas");
+      expect(r.response).toBe("Claro!");
+      expect(cobrancas(llm)).toBe(0);
+    });
+  });
+
+  describe("total sem preparar_orcamento (SP-04 de 01/12)", () => {
+    const cobrancas = (llm: ScriptedLLM) =>
+      llm.seen.flat().filter((m) => typeof m.content === "string" && m.content.includes("total estimado, mas preparar_orcamento")).length;
+    const rodar = async (llm: ScriptedLLM, msg = "volta pras canecas de antes") => {
+      const state = createInitialState(TEL);
+      return runTurn(msg, state, llm, new MockBrindeMeClient(), new Logger(state.conversaId));
+    };
+
+    it("'Total estimado' sem preparar_orcamento no turno: cobra", async () => {
+      const llm = new ScriptedLLM([
+        endTurn("Aqui está o resumo:\n\nTotal estimado: R$ 2.946,00\n\nPosso enviar?"),
+        endTurn("Quer que eu refaça a estimativa com os itens de antes?"),
+      ]);
+      const r = await rodar(llm);
+      expect(cobrancas(llm)).toBe(1);
+      expect(r.response).toBe("Quer que eu refaça a estimativa com os itens de antes?");
+    });
+
+    it("com preparar_orcamento no turno: não cobra", async () => {
+      const llm = new ScriptedLLM([
+        toolUse("preparar_orcamento", { tipo: "PF", nome: "Ana", email: "ana@exemplo.com", itens: [{ subproduto_id: "sub-001-branco", quantidade: 50 }] }),
+        endTurn("Total estimado: R$ 500,00. Posso enviar?"),
+      ]);
+      await rodar(llm, "50 da branca");
+      expect(cobrancas(llm)).toBe(0);
+    });
+
+    it("total pedido pelo cliente depois da busca passa", async () => {
+      const llm = new ScriptedLLM([endTurn("O total para 10 un. fica R$ 424,10. Quer que eu prepare a estimativa?")]);
+      const r = await rodar(llm, "quanto fica o total?");
+      expect(cobrancas(llm)).toBe(0);
+      expect(r.response).toContain("R$ 424,10");
+    });
   });
 
   it("Logger grava o contexto (turnoId) em cada linha", () => {

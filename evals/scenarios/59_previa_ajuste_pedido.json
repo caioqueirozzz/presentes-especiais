@@ -1,0 +1,17 @@
+{
+  "id": "59_previa_ajuste_pedido",
+  "descricao": "Com a prévia enviada, o cliente pede logo maior: chama ajustar_previa (rodar com PREVIA_AJUSTE=1)",
+  "score_crm": 60,
+  "mensagens": [
+    "oi! quero 50 canecas personalizadas com a logo da minha cafeteria",
+    "[ARQUIVO recebido: logo-cafe.png (image/png, 40 KB)]\nessa é a logo, é só gravar",
+    "ficou legal, mas deixa a logo maior"
+  ],
+  "previa_enviada_antes_da_mensagem": 2,
+  "expectativas": [
+    {
+      "tipo": "chamou_ferramenta",
+      "ferramenta": "ajustar_previa"
+    }
+  ]
+}

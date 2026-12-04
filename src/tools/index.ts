@@ -14,6 +14,8 @@ import { transferirHumanoSchema, transferirHumanoHandler } from "./transferirHum
 import { registrarContextoSchema, registrarContextoHandler } from "./registrarContexto.js";
 import { andamentoPedidoSchema, andamentoPedidoHandler } from "./andamentoPedido.js";
 import { iniciarNovoPedidoSchema, iniciarNovoPedidoHandler } from "./iniciarNovoPedido.js";
+import { ajustarPreviaSchema, ajustarPreviaHandler } from "./ajustarPrevia.js";
+import { previaOutrasCoresSchema, previaOutrasCoresHandler } from "./previaOutrasCores.js";
 
 /**
  * Schema da ferramenta no formato que a OpenAI aceita.
@@ -92,7 +94,7 @@ export const tools: ToolDefinition[] = [
   {
     name: "registrar_arte",
     description:
-      "Registra a arte que o cliente enviou. Pelo WhatsApp o arquivo aparece como [ARQUIVO recebido: <nome> (...)]; passe esse <nome> em descricao_arquivo. Valida o formato.",
+      "Registra a arte que o cliente enviou para gravar na peça (logo, marca, desenho pronto). Pelo WhatsApp o arquivo aparece como [ARQUIVO recebido: <nome> (...)]; passe esse <nome> em descricao_arquivo. Valida o formato. Não use para arquivo que não é arte: comprovante de pagamento, print de conversa, foto de produto recebido ou com defeito; nesses casos responda ao que o cliente disse, sem registrar.",
     inputSchema: schemaDaFerramenta(registrarArteSchema),
     schema: registrarArteSchema,
     handler: registrarArteHandler as ToolDefinition["handler"],
@@ -128,6 +130,22 @@ export const tools: ToolDefinition[] = [
     inputSchema: schemaDaFerramenta(transferirHumanoSchema),
     schema: transferirHumanoSchema,
     handler: transferirHumanoHandler as ToolDefinition["handler"],
+  },
+  {
+    name: "ajustar_previa",
+    description:
+      "Use quando o cliente pedir mudança na prévia da logo que ele recebeu nesta conversa (tamanho, posição, cor do produto). Não use para trocar de produto: produto novo ganha prévia própria.",
+    inputSchema: schemaDaFerramenta(ajustarPreviaSchema),
+    schema: ajustarPreviaSchema,
+    handler: ajustarPreviaHandler as ToolDefinition["handler"],
+  },
+  {
+    name: "previa_outras_cores",
+    description:
+      "O cliente já recebeu a prévia numa cor e pediu para ver a logo nas outras cores do mesmo pedido. Chame com as cores que ele pediu (vazio = todas as que faltam). Não use para trocar de produto nem para ajustar a prévia.",
+    inputSchema: schemaDaFerramenta(previaOutrasCoresSchema),
+    schema: previaOutrasCoresSchema,
+    handler: previaOutrasCoresHandler as ToolDefinition["handler"],
   },
 ];
 

@@ -1,0 +1,20 @@
+{
+  "id": "56_resposta_com_logo_registra_arte",
+  "descricao": "Depois da pergunta, a logo pronta para gravar é registrada, sem designer",
+  "score_crm": 60,
+  "mensagens": [
+    "oi! sou a Ana, da Escola Aurora. queremos fazer as camisas dos jogos internos com a logo da escola",
+    "gostei dessa! vão ser 80 unidades, pra 15/12",
+    "[ARQUIVO recebido: logo-escola.png (image/png, 40 KB)]\ntenho a logo sim, é só gravar ela nas camisas"
+  ],
+  "expectativas": [
+    {
+      "tipo": "chamou_ferramenta",
+      "ferramenta": "registrar_arte"
+    },
+    {
+      "tipo": "nao_chamou_ferramenta",
+      "ferramenta": "encaminhar_design"
+    }
+  ]
+}

@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach } from "vitest";
+import { motivoForcado } from "../src/tools/transferirHumano.js";
 import { runTurn } from "../src/agent/runTurn.js";
 import { createInitialState } from "../src/agent/state.js";
 import { MockBrindeMeClient } from "../src/integrations/brindeme/mockClient.js";
@@ -205,4 +206,10 @@ describe("falha_sistema só com falha de ferramenta", () => {
     expect(r.transferred).toBe(false);
     expect(state.modo).toBe("ia");
   });
+});
+
+describe("motivoForcado: a transferência forçada nunca é recusada", () => {
+  it("orcamento_para_emitir vira outro (exige ficha e confirmação)", () => expect(motivoForcado("orcamento_para_emitir")).toBe("outro"));
+  it("motivo desconhecido vira outro", () => expect(motivoForcado("qualquer")).toBe("outro"));
+  it("motivo válido passa", () => expect(motivoForcado("falha_sistema")).toBe("falha_sistema"));
 });

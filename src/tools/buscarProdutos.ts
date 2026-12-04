@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { BrindeMeClient } from "../integrations/brindeme/client.js";
-import { discutirProduto, type ConversationState } from "../agent/state.js";
+import { discutirProduto, marcaUltimaMensagemCliente, mensagensDoPedido, type ConversationState } from "../agent/state.js";
 import type { IndiceCatalogo, ProductIndexStore } from "../catalogo/indice.js";
 import { FileOccasionTagStore, rotuloDaOcasiao, type OccasionTagStore } from "../catalogo/ocasioes.js";
 import { recomendar, type Ajuste, type Recomendacao } from "../catalogo/recomendar.js";
@@ -9,6 +9,7 @@ import { cotou, guardarCotacoes, type Cotacao } from "../catalogo/cotacao.js";
 import { montarCartao } from "./cartao.js";
 import { arredondar } from "../integrations/brindeme/mappers.js";
 import { MotorSemantico } from "../catalogo/semantica.js";
+import { iniciarNovoPedidoHandler } from "./iniciarNovoPedido.js";
 
 export const buscarProdutosSchema = z.object({
   consulta: z
@@ -89,7 +90,7 @@ const ROTULO_MOTIVO: Record<MotivoInelegivel, string> = {
 };
 
 const INSTRUCAO_CARTOES =
-  'Os cartões (foto, nome, cores, preço e condição para mais unidades) já vão ao cliente antes da sua mensagem. Não copie nem redigite o cartão (nome, cores, preço por unidade, condição, foto). total_se_o_cliente_perguntar: não cite; diga só se ele perguntar o total. Se o cliente pediu orçamento e já deu produto, cor, quantidade e os dados (PF ou PJ, nome e e-mail), chame preparar_orcamento agora com o subproduto_id dessa cor; faltando dado, peça, nunca invente. Senão, apresente em uma frase e pergunte qual agrada ou qual cor. Cartão com "Valor a confirmar com a equipe": se o cliente quiser fechar esse produto, transfira com transferir_humano.';
+  'Os cartões (foto, nome, cores, preço e condição para mais unidades) já vão ao cliente antes da sua mensagem. Não copie nem redigite o cartão (nome, cores, preço por unidade, condição, foto). total_se_o_cliente_perguntar: não cite; diga só se ele perguntar o total. Se o cliente já escolheu uma destas opções (pelo nome, pela posição ou por um detalhe que só ela tem), a cor, PF ou PJ e o nome, chame preparar_orcamento agora com o subproduto_id dessa cor (o e-mail pode faltar); faltando algo, peça, nunca invente. Senão, apresente em uma frase e pergunte qual agrada. Cartão com "Valor a confirmar com a equipe": se o cliente quiser fechar esse produto, transfira com transferir_humano.';
 
 function explicar(eliminadosPor: Partial<Record<MotivoInelegivel, number>>): string {
   const partes = (Object.keys(ROTULO_MOTIVO) as MotivoInelegivel[])
@@ -198,6 +199,8 @@ function formatar(r: Recomendacao, input: BuscarProdutosInput, state: Conversati
         discutirProduto(state, produto.id, produto.nome);
       }
       // Com as cores: o turno seguinte ("aceito", "pode ser essa") precisa do subproduto_id, não do id do produto (#28).
+      state.ultimasOpcoesApos = marcaUltimaMensagemCliente(state);
+      state.escolhaRecusada = undefined; // a recusa valia para a lista anterior
       state.ultimasOpcoes = r.itens.map(({ produto, oferta }) => ({
         id: produto.id,
         nome: produto.nome,
@@ -267,11 +270,31 @@ function formatar(r: Recomendacao, input: BuscarProdutosInput, state: Conversati
   }
 }
 
+/**
+ * A quantidade tem de ter vindo do cliente: o modelo preenchia o campo mesmo sem número (SP-16 de 01/12, "pra 15/12"
+ * virou 10, 15 ou 100; o prompt não resolveu no replay). Vale o número solto numas mensagens do pedido, fora de data,
+ * ou a já apurada. A de um pedido anterior não vale: "umas canecas" virava a quantidade do último (SP-30 de 03/12);
+ * "igual ao último" vai por detalhar_produto. Sem mensagem do cliente no estado (chamada direta), não confere.
+ */
+function quantidadeDoCliente(state: ConversationState, quantidade: number): boolean {
+  const doCliente = mensagensDoPedido(state).filter((m) => m.role === "user");
+  if (doCliente.length === 0) return true;
+  if (state.necessidade.quantidade === quantidade) return true;
+  const solto = new RegExp(`(?<![\\d/.,])${quantidade}(?![\\d/])`);
+  return doCliente.some((m) => solto.test(m.content.replace(/(\d)\.(?=\d{3}\b)/g, "$1")));
+}
+
 export async function buscarProdutosHandler(
   input: BuscarProdutosInput,
   state: ConversationState,
   client: BrindeMeClient
 ) {
+  // Orçamento já com a equipe e o modelo busca de novo: é outro pedido, mesmo sem iniciar_novo_pedido (SP-23 de 03/12,
+  // a prévia saía no produto do pedido anterior)
+  if (state.orcamentoEnviado) await iniciarNovoPedidoHandler({}, state, client);
+  const ignorada = input.quantidade !== undefined && !quantidadeDoCliente(state, input.quantidade) ? input.quantidade : undefined;
+  if (ignorada !== undefined) input = { ...input, quantidade: undefined, orcamento_total: undefined };
+
   // Total sem quantidade não vira preço por unidade; é dado que falta, não busca vazia.
   if (input.orcamento_total !== undefined && input.quantidade === undefined) {
     return {
@@ -296,5 +319,11 @@ export async function buscarProdutosHandler(
     { indice: await getIndice(), tags: getTags(), client, semantica: getSemantica() }
   );
 
-  return formatar(recomendacao, input, state);
+  const saida = formatar(recomendacao, input, state);
+  if (ignorada === undefined) return saida;
+  return {
+    ...(saida as object),
+    quantidade_ignorada: ignorada,
+    instrucao_quantidade: `O cliente não disse ${ignorada} unidades: a busca rodou sem quantidade. Pergunte quantas unidades ele precisa.`,
+  };
 }

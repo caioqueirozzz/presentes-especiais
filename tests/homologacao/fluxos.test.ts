@@ -43,7 +43,7 @@ describe("H1 — fluxos completos", () => {
       toolUse("detalhar_produto", { produto_id: "prod-001", quantidade: 50 }),
       endTurn("Temos branca e preta.")
     );
-    await b.enviar("quais cores?");
+    await b.enviar("quais cores da primeira?");
 
     b.llm.roteiro(
       toolUse("preparar_orcamento", {
@@ -51,6 +51,7 @@ describe("H1 — fluxos completos", () => {
         nome: "Empresa Teste Ltda",
         email: "compras@empresa.com",
         itens: [{ subproduto_id: "sub-001-branco", quantidade: 50 }],
+        escolha_do_cliente: "da primeira",
       }),
       (c) => {
         const prep = resultados(c)[0] as { status: string; resumo: { total_estimado: number; telefone: string } };

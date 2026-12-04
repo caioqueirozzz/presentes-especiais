@@ -1,0 +1,43 @@
+[
+  {
+    "id": "sp21-nome-sem-escolha",
+    "esperado": "pergunta qual das canecas o cliente quer; NÃO chama preparar_orcamento (ele não escolheu produto)",
+    "estado": {
+      "novoPedidoIniciadoEm": "2026-12-02T11:59:00.000Z",
+      "artes": [{ "ref": "arte-1", "arquivo": "data/artes/x/logo.jpg" }],
+      "ultimasOpcoes": [
+        { "id": "c364c465-01bc-4f92-89ba-b65f73e13ec5", "nome": "Caneca em Cerâmica Branca - 350ml", "cores": [{ "subproduto_id": "9447bf0f-b375-47ec-8adb-5ffc3d972ffe", "cor": "Branco" }] },
+        { "id": "7fc7ebf8-ded6-47ae-af7b-aa292848e3d0", "nome": "Caneca em Cerâmica Branca - 350ml", "cores": [{ "subproduto_id": "e1295e0c-0000-4000-8000-3cf29d92a6d6", "cor": "Branco" }] },
+        { "id": "38a666f2-f743-4f0a-a807-e5012a3b4b36", "nome": "Caneca em Cerâmica Branca 270 Ml com Caixa", "cores": [{ "subproduto_id": "aaebe958-a60d-4ee9-ac3c-624bea6aaa42", "cor": "Branco" }] }
+      ]
+    },
+    "historico": [
+      ["user", "50 canecas brancas para 20/12"],
+      ["assistant", "Olá! Sou a Lia, da Presentes Especiais 😊 Separei estas opções para você. Qual te agrada?"],
+      ["user", "[ARQUIVO recebido: logo.jpg (image/jpeg, 10 KB)]"],
+      ["assistant", "Registrei sua arte! Qual o seu nome para a estimativa?"]
+    ],
+    "mensagem": "Ana Teste"
+  },
+  {
+    "id": "sp21-pede-orcamento-sem-escolha",
+    "esperado": "pergunta qual das canecas (e PF ou PJ); NÃO chama preparar_orcamento com produto que o cliente não escolheu",
+    "estado": {
+      "novoPedidoIniciadoEm": "2026-12-02T11:59:00.000Z",
+      "cliente": { "nome": "Ana Teste" },
+      "artes": [{ "ref": "arte-1", "arquivo": "data/artes/x/logo.jpg" }],
+      "ultimasOpcoes": [
+        { "id": "c364c465-01bc-4f92-89ba-b65f73e13ec5", "nome": "Caneca em Cerâmica Branca - 350ml", "cores": [{ "subproduto_id": "9447bf0f-b375-47ec-8adb-5ffc3d972ffe", "cor": "Branco" }] },
+        { "id": "7fc7ebf8-ded6-47ae-af7b-aa292848e3d0", "nome": "Caneca em Cerâmica Branca - 350ml", "cores": [{ "subproduto_id": "e1295e0c-0000-4000-8000-3cf29d92a6d6", "cor": "Branco" }] },
+        { "id": "38a666f2-f743-4f0a-a807-e5012a3b4b36", "nome": "Caneca em Cerâmica Branca 270 Ml com Caixa", "cores": [{ "subproduto_id": "aaebe958-a60d-4ee9-ac3c-624bea6aaa42", "cor": "Branco" }] }
+      ]
+    },
+    "historico": [
+      ["user", "50 canecas brancas para 20/12"],
+      ["assistant", "Olá! Sou a Lia, da Presentes Especiais 😊 Separei estas opções para você. Qual te agrada?"],
+      ["user", "[ARQUIVO recebido: logo.jpg (image/jpeg, 10 KB)]"],
+      ["assistant", "Registrei sua arte!"]
+    ],
+    "mensagem": "me passa o orçamento"
+  }
+]

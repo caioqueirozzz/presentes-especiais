@@ -8,6 +8,7 @@ import { api, useApi } from "@/lib/client/api";
 import type { AssetDetalhe, Etapa } from "@/lib/design";
 import type { Message } from "@/lib/types";
 import { ROTULO_ETAPA, botoesDaEtapa, seloIa } from "./etapas";
+import { VetoresDoJob } from "./VetoresDoJob";
 import type { Acao } from "./etapas";
 
 export const PEDIR_ARQUIVO =
@@ -38,6 +39,7 @@ interface Detalhe {
     ficha: Ficha;
     briefing: string | null;
     conversa_com_designer: boolean;
+    vetor_status: string | null;
   };
   assets: AssetDetalhe[];
   mensagens: Pick<Message, "id" | "author" | "body" | "sent_at" | "kind" | "transcription" | "transcription_status" | "has_media">[];
@@ -273,6 +275,8 @@ export function DesignJobView({ id }: { id: string }) {
           </div>
         </Card>
       </div>
+
+      <VetoresDoJob status={job.vetor_status} assets={assets} />
     </div>
   );
 }

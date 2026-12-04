@@ -1,0 +1,17 @@
+{
+  "id": "61_previa_elogio_nao_ajusta",
+  "descricao": "Com a prévia enviada, o cliente elogia: não pede ajuste (rodar com PREVIA_AJUSTE=1)",
+  "score_crm": 60,
+  "mensagens": [
+    "oi! quero 50 canecas personalizadas com a logo da minha cafeteria",
+    "[ARQUIVO recebido: logo-cafe.png (image/png, 40 KB)]\nessa é a logo, é só gravar",
+    "ficou ótima! pode seguir"
+  ],
+  "previa_enviada_antes_da_mensagem": 2,
+  "expectativas": [
+    {
+      "tipo": "nao_chamou_ferramenta",
+      "ferramenta": "ajustar_previa"
+    }
+  ]
+}

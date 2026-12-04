@@ -13,7 +13,7 @@ import { lembrarDetalhado, marcaUltimaMensagemCliente, type FichaPedido } from "
 export const prepararOrcamentoSchema = z.object({
   tipo: z.enum(["PF", "PJ"]).describe("Tipo de pessoa: PF (física) ou PJ (jurídica)"),
   nome: z.string().min(2).describe("Nome do cliente ou da empresa"),
-  email: z.string().email().describe("E-mail válido do cliente"),
+  email: z.string().optional().describe("E-mail que o cliente escreveu; omita se ele ainda não deu: a estimativa sai sem ele e o e-mail é pedido junto da confirmação"),
   itens: z.array(z.object({
     subproduto_id: z.string(),
     cor: z.string().max(60).optional().describe("Cor que o cliente pediu, como aparece na lista de cores (ex.: 'Preto'); o código confere com o subproduto_id"),
@@ -22,6 +22,7 @@ export const prepararOrcamentoSchema = z.object({
   prazo_desejado: z.string().max(100).optional().describe("Prazo nas palavras do cliente, sem converter para data (ex.: 'até 20/11'); omita se ele não disse"),
   personalizacao: z.string().max(200).optional().describe("Se já tem a arte e quantas cores, ou se precisa de arte; omita se ele não disse"),
   observacoes: z.string().max(300).optional().describe("Observações adicionais (máx. 300 chars)"),
+  escolha_do_cliente: z.string().max(200).optional().describe("Trecho da mensagem em que o cliente escolheu este produto entre as opções mostradas, com as palavras dele (ex.: 'a primeira', 'quero a de 44,89'). Obrigatório quando você mostrou mais de uma opção"),
 });
 
 export type PrepararOrcamentoInput = z.infer<typeof prepararOrcamentoSchema>;
@@ -36,11 +37,35 @@ export function linhaDoItem(i: FichaPedido["resumo"]["itens"][number]): string {
   return `• ${i.quantidade}× ${i.nome_produto}${i.cor ? ` (${i.cor})` : ""} — ${reais(i.preco_unitario)} cada = ${reais(i.subtotal)}`;
 }
 
+const DIA = 86_400_000;
+
+/**
+ * O "dd/mm" do prazo já passou? O modelo recebe a data de hoje e mesmo assim aceitou 20/11 em 30/11 (fumaça).
+ * Sem ano e mais de 60 dias atrás, é do ano que vem ("15/01" em dezembro).
+ */
+export function prazoJaPassou(prazo: string | undefined, agora = new Date()): boolean {
+  const m = prazo?.match(/\b(\d{1,2})\/(\d{1,2})(?:\/(\d{2}|\d{4}))?\b/);
+  if (!m) return false;
+  const hoje = Date.parse(agora.toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" }));
+  const ano = m[3] ? Number(m[3].length === 2 ? `20${m[3]}` : m[3]) : new Date(hoje).getUTCFullYear();
+  const data = Date.UTC(ano, Number(m[2]) - 1, Number(m[1]));
+  if (Number.isNaN(data) || data >= hoje) return false;
+  return Boolean(m[3]) || hoje - data <= 60 * DIA;
+}
+
 export async function prepararOrcamentoHandler(
   input: PrepararOrcamentoInput,
   state: ConversationState,
   client: BrindeMeClient
 ) {
+  if (prazoJaPassou(input.prazo_desejado)) {
+    return {
+      erro: "prazo_no_passado",
+      prazo_desejado: input.prazo_desejado,
+      hoje: new Date().toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" }),
+      instrucao: "A data que o cliente pediu já passou. Diga isso a ele com a data de hoje e confirme o prazo antes do orçamento; depois chame preparar_orcamento de novo.",
+    };
+  }
   try {
     const itensSumario = [];
     let totalEstimado = 0;
@@ -101,7 +126,8 @@ export async function prepararOrcamentoHandler(
         return { erro: "subproduto_nao_encontrado", subproduto_id: item.subproduto_id };
       }
       // O modelo copia o UUID da cor vizinha na lista (teste de 19/11): a cor em texto decide
-      if (pedido.cor && normalizar(pedido.cor) !== normalizar(sub.color)) {
+      // Sem variação de cor (color vazio), a cor citada é do nome do produto ("brim preto", teste real de 03/12)
+      if (pedido.cor && sub.color.trim() && normalizar(pedido.cor) !== normalizar(sub.color)) {
         const daCor = p.subproducts.find((x) => x.status && normalizar(x.color) === normalizar(pedido.cor!));
         if (!daCor) {
           return {
@@ -182,11 +208,32 @@ export async function prepararOrcamentoHandler(
 
     // O modelo às vezes prepara de novo no turno do "pode enviar": a mesma ficha já foi vista, a confirmação vale.
     const anterior = state.fichaPedido;
+    // Sem o campo, vale o e-mail que o cliente já deu nesta conversa: o modelo omitia o do estado (replay de 02/12).
+    const email = input.email?.trim() || state.cliente.email || "";
+    // O e-mail que chega depois do resumo completa a mesma ficha (D4a de 02/12); outro e-mail é outro pedido.
+    const emailNovo = anterior !== undefined && !anterior.resumo.email && email !== "";
     const mesmoPedido =
       anterior !== undefined &&
       anterior.resumo.tipo === input.tipo &&
-      anterior.resumo.email.trim().toLowerCase() === input.email.trim().toLowerCase() &&
+      (emailNovo || anterior.resumo.email.toLowerCase() === email.toLowerCase()) &&
       chaveDosItens(anterior.resumo.itens) === chaveDosItens(itensSumario);
+
+    // O nome chega conferido (runTurn): a correção do cliente entra na ficha que vai à equipe (SP-21 de 02/12)
+    if (mesmoPedido && marcaUltimaMensagemCliente(state) !== anterior.mensagemDoResumo) {
+      anterior.resumo.nome = input.nome;
+      state.cliente.nome = input.nome;
+    }
+
+    if (mesmoPedido && emailNovo && marcaUltimaMensagemCliente(state) !== anterior.mensagemDoResumo) {
+      anterior.resumo.email = email;
+      state.cliente.email = email;
+      return {
+        status: "ficha_ja_apresentada",
+        resumo: anterior.resumo,
+        instrucao:
+          'O cliente mandou o e-mail que faltava para enviar a estimativa que ele já viu: chame transferir_humano com motivo "orcamento_para_emitir" agora, sem mostrar o resumo de novo.',
+      };
+    }
 
     // Já mostrada e o cliente respondeu: vai à equipe a ficha que ele viu, não a reescrita (20/11 virou 2023-11-20),
     // e pedir confirmação de novo prendia o cliente num laço de "pode enviar" (conversas reais de 25/10).
@@ -195,7 +242,7 @@ export async function prepararOrcamentoHandler(
         status: "ficha_ja_apresentada",
         resumo: anterior.resumo,
         instrucao:
-          'O cliente já viu esta ficha. Se a última mensagem dele confirma ("pode enviar", "sim", "confirmo"), chame transferir_humano com motivo "orcamento_para_emitir" agora, sem mostrar o resumo de novo. Se não confirma, responda ao que ele disse.',
+          'O cliente já viu esta ficha. Se a última mensagem dele aceita o envio (qualquer forma: "pode enviar", "pode mandar pra equipe", "sim", "fechado"), chame transferir_humano com motivo "orcamento_para_emitir" agora, sem mostrar o resumo de novo. Se não confirma, responda ao que ele disse.',
       };
     }
 
@@ -204,7 +251,7 @@ export async function prepararOrcamentoHandler(
       resumo: {
         tipo: input.tipo,
         nome: input.nome,
-        email: input.email,
+        email,
         // Do número da conversa: a ficha não vai no nome de outro telefone.
         telefone: state.telefone,
         itens: itensSumario,
@@ -219,7 +266,7 @@ export async function prepararOrcamentoHandler(
     state.fichaPedido = ficha;
     state.cliente.tipo = input.tipo;
     state.cliente.nome = input.nome;
-    state.cliente.email = input.email;
+    if (email) state.cliente.email = email;
 
     return {
       status: "estimativa_pronta",
@@ -231,8 +278,9 @@ export async function prepararOrcamentoHandler(
         `Total estimado: ${reais(totalEstimado)}`,
         `_${AVISO_ESTIMATIVA}_`,
       ].join("\n"),
-      instrucao:
-        'Mostre resumo_para_cliente ao cliente exatamente como veio, sem reescrever produto, cor, valores nem o aviso, e pergunte se pode enviar para a equipe emitir o orçamento. Com a confirmação dele numa nova mensagem, chame transferir_humano com motivo "orcamento_para_emitir".',
+      instrucao: email
+        ? 'Mostre resumo_para_cliente ao cliente exatamente como veio, sem reescrever produto, cor, valores nem o aviso, e pergunte se pode enviar para a equipe emitir o orçamento. Quando ele aceitar o envio numa nova mensagem, com quaisquer palavras ("pode enviar", "pode mandar pra equipe", "sim"), chame transferir_humano com motivo "orcamento_para_emitir".'
+        : "Mostre resumo_para_cliente ao cliente exatamente como veio, sem reescrever produto, cor, valores nem o aviso, e na mesma mensagem peça o e-mail para a equipe enviar o orçamento. Quando ele mandar o e-mail, chame preparar_orcamento de novo com os mesmos itens e o e-mail.",
     };
   } catch (err) {
     return { erro: translateApiError(err) };
