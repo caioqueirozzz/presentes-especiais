@@ -86,6 +86,8 @@ describe("preparar_orcamento só com o e-mail que o cliente deu (eval 39; desde 
     const llm = new ScriptedLLM([toolUse("transferir_humano", { motivo: "orcamento_para_emitir", prioridade: "normal" }), endTurn("Me passa o e-mail?")]);
     await runTurn("pode enviar", state, llm, new MockBrindeMeClient(), new Logger(state.conversaId));
     expect(JSON.stringify(llm.seen[1].at(-1))).toContain("sem_email");
+    // Teste ao vivo de 03/12: a Lia disse "a equipe não conseguiu enviar o orçamento"
+    expect(JSON.stringify(llm.seen[1].at(-1))).toContain("Não diga que a equipe tentou enviar nem que algo falhou");
     expect(state.modo).toBe("ia");
   });
 
