@@ -62,7 +62,9 @@ export function semMarcadorInterno(texto: string): string {
 /** "Total estimado" é a frase do resumo de preparar_orcamento; sem a ferramenta no turno, o valor veio do histórico (SP-04 de 01/12). */
 const TOTAL_SEM_ESTIMATIVA = /total\s+estimado/i;
 const COBRANCA_DE_TOTAL =
-  "[aviso do sistema, não do cliente] Sua resposta traz um total estimado, mas preparar_orcamento não foi chamada neste turno: o valor pode estar velho ou errado. Para mostrar a estimativa, chame preparar_orcamento com os itens; sem ela, não escreva total.";
+  "[aviso do sistema, não do cliente] Sua resposta traz um total estimado, mas nenhuma estimativa saiu neste turno: o valor pode estar velho ou errado. Para mostrar a estimativa, chame preparar_orcamento com os itens; sem ela, não escreva total.";
+/** Teste ao vivo de 03/12: com a ficha já mostrada, o modelo reescrevia o resumo e pedia o e-mail a cada turno. */
+const COBRANCA_DE_RESUMO_REPETIDO = " O cliente já viu o resumo: não o repita nem peça o e-mail de novo; responda ao que ele disse.";
 const COBRANCA_DE_MARCADOR =
   "[aviso do sistema, não do cliente] Sua resposta repetiu uma anotação interna da conversa (texto entre colchetes). O cliente não vê essas anotações. Responda à última mensagem do cliente.";
 /** Testes ao vivo de 03/12: recusada a escolha, o modelo pedia "me confirme a escolha" em vez de chamar de novo. */
@@ -681,13 +683,13 @@ export async function runTurn(
         }
       }
 
-      if (TOTAL_SEM_ESTIMATIVA.test(text) && !toolsCalled.some((t) => t.name === "preparar_orcamento")) {
+      if (TOTAL_SEM_ESTIMATIVA.test(text) && !estimativaNoTurno) {
         // Insistindo, a resposta segue: quem decide é o modelo, o log registra.
         logger.log({ type: "state_change", change: cobrouTotal ? "total_sem_estimativa" : "total_sem_estimativa_cobrado" });
         if (!cobrouTotal) {
           cobrouTotal = true;
           messages.push({ role: "assistant", content: response.content });
-          messages.push({ role: "user", content: COBRANCA_DE_TOTAL });
+          messages.push({ role: "user", content: COBRANCA_DE_TOTAL + (state.fichaPedido ? COBRANCA_DE_RESUMO_REPETIDO : "") });
           continue;
         }
       }
