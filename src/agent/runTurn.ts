@@ -20,7 +20,7 @@ import { scoreDoLead } from "../integrations/crm/lead.js";
 import { PEDIU_A_ARTE, PERGUNTA_DE_DESIGN, perguntasDeDesignLiberadas, temSinalDeArte } from "./perguntasDeDesign.js";
 import { arquivosDaUltimaMensagem } from "../tools/registrarArte.js";
 import { encaminharDesignHandler } from "../tools/encaminharDesign.js";
-import { pedirPreviaNoFimDoTurno } from "./previa.js";
+import { coresPendentes, pedirPreviaNoFimDoTurno } from "./previa.js";
 import { previaAjusteLigada } from "../tools/ajustarPrevia.js";
 import { AVISO_ESTIMATIVA } from "../tools/prepararOrcamento.js";
 import {
@@ -333,12 +333,15 @@ export async function runTurn(
   if (indisponivel) logger.log({ type: "crm_score_indisponivel" });
   const systemPrompt = loadSystemPrompt(state, pedidosDoCliente);
 
-  // ajustar_previa só com PREVIA_AJUSTE=1, até o A/B (spec da prévia, D8)
-  const llmTools = tools.filter((t) => t.name !== "ajustar_previa" || previaAjusteLigada()).map((t) => ({
-    name: t.name,
-    description: t.description,
-    input_schema: t.inputSchema,
-  }));
+  // ajustar_previa só com PREVIA_AJUSTE=1, até o A/B (spec da prévia, D8); previa_outras_cores só com cor do pedido sem prévia
+  const temCorPendente = (state.previas?.length ?? 0) > 0 && coresPendentes(state).length > 0;
+  const llmTools = tools
+    .filter((t) => (t.name !== "ajustar_previa" || previaAjusteLigada()) && (t.name !== "previa_outras_cores" || temCorPendente))
+    .map((t) => ({
+      name: t.name,
+      description: t.description,
+      input_schema: t.inputSchema,
+    }));
 
   const doPedido = mensagensDoPedido(state);
   const messages = montarJanela(doPedido, userMessage, doPedido.length < state.historico.length);

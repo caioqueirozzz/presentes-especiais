@@ -15,6 +15,7 @@ import { registrarContextoSchema, registrarContextoHandler } from "./registrarCo
 import { andamentoPedidoSchema, andamentoPedidoHandler } from "./andamentoPedido.js";
 import { iniciarNovoPedidoSchema, iniciarNovoPedidoHandler } from "./iniciarNovoPedido.js";
 import { ajustarPreviaSchema, ajustarPreviaHandler } from "./ajustarPrevia.js";
+import { previaOutrasCoresSchema, previaOutrasCoresHandler } from "./previaOutrasCores.js";
 
 /**
  * Schema da ferramenta no formato que a OpenAI aceita.
@@ -137,6 +138,14 @@ export const tools: ToolDefinition[] = [
     inputSchema: schemaDaFerramenta(ajustarPreviaSchema),
     schema: ajustarPreviaSchema,
     handler: ajustarPreviaHandler as ToolDefinition["handler"],
+  },
+  {
+    name: "previa_outras_cores",
+    description:
+      "O cliente já recebeu a prévia numa cor e pediu para ver a logo nas outras cores do mesmo pedido. Chame com as cores que ele pediu (vazio = todas as que faltam). Não use para trocar de produto nem para ajustar a prévia.",
+    inputSchema: schemaDaFerramenta(previaOutrasCoresSchema),
+    schema: previaOutrasCoresSchema,
+    handler: previaOutrasCoresHandler as ToolDefinition["handler"],
   },
 ];
 
