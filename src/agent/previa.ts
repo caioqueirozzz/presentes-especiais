@@ -24,28 +24,76 @@ export const pedidoRef = (state: ConversationState) => state.novoPedidoIniciadoE
 
 type Produto = { id: string; nome: string; cor?: string };
 
-function doItemUnico(state: ConversationState, itens: Array<{ subproduto_id: string; cor: string; nome_produto: string }> | undefined): Produto | null {
-  if (itens?.length !== 1) return null;
-  const id = state.subprodutoParaProduto[itens[0].subproduto_id];
-  return id ? { id, nome: itens[0].nome_produto, cor: itens[0].cor } : null;
+function itensDoPedido(state: ConversationState): Produto[] {
+  const itens = state.fichaPedido?.resumo.itens ?? state.orcamentoEnviado?.itens;
+  if (itens?.length) {
+    return itens.flatMap((i) => {
+      const id = state.subprodutoParaProduto[i.subproduto_id];
+      return id ? [{ id, nome: i.nome_produto, cor: i.cor }] : [];
+    });
+  }
+  const detalhados = state.produtosDetalhados ?? [];
+  return detalhados.length === 1 ? [{ id: detalhados[0].id, nome: detalhados[0].nome }] : [];
 }
 
-/** Ficha de 1 item, depois orçamento enviado de 1 item, depois o único produto detalhado. A cor só vem do orçamento. */
-export function produtoInequivoco(state: ConversationState): Produto | null {
-  const p = candidato(state);
+/** Por produto, na ordem em que o cliente citou: o nome e as cores distintas da ficha (ou do orçamento). */
+function produtosDoPedido(state: ConversationState): Array<{ id: string; nome: string; cores: Array<string | undefined> }> {
   // Busca nova sem o produto: o cliente mudou de assunto e a ficha ficou do pedido anterior (teste real de 03/12)
   const opcoes = state.ultimasOpcoes ?? [];
-  return p && (opcoes.length === 0 || opcoes.some((o) => o.id === p.id)) ? p : null;
+  const grupos = new Map<string, { id: string; nome: string; cores: Array<string | undefined> }>();
+  for (const p of itensDoPedido(state)) {
+    if (opcoes.length > 0 && !opcoes.some((o) => o.id === p.id)) continue;
+    const g = grupos.get(p.id) ?? grupos.set(p.id, { id: p.id, nome: p.nome, cores: [] }).get(p.id)!;
+    if (!g.cores.some((c) => mesmaCor(c, p.cor))) g.cores.push(p.cor);
+  }
+  return [...grupos.values()];
 }
 
-function candidato(state: ConversationState): Produto | null {
-  const daFicha = state.fichaPedido?.resumo.itens;
-  if (daFicha?.length === 1) return doItemUnico(state, daFicha);
-  const doOrcamento = state.orcamentoEnviado?.itens;
-  if (doOrcamento?.length === 1) return doItemUnico(state, doOrcamento);
-  const detalhados = state.produtosDetalhados ?? [];
-  return detalhados.length === 1 ? { id: detalhados[0].id, nome: detalhados[0].nome } : null;
+const mesmaCor = (a?: string, b?: string) => (a ?? "").trim().toLowerCase() === (b ?? "").trim().toLowerCase();
+const comCor = (p: { id: string; nome: string }, cor?: string): Produto => (cor ? { id: p.id, nome: p.nome, cor } : { id: p.id, nome: p.nome });
+
+function jaPedida(state: ConversationState, arteRef: string, id: string, cor?: string): boolean {
+  return state.previas?.some((p) => p.arteRef === arteRef && p.produtoId === id && mesmaCor(p.cor, cor)) ?? false;
 }
+
+/** Uma prévia por produto, na 1ª cor citada; as outras cores do mesmo produto só quando o cliente pede (previa_outras_cores). */
+export function produtosParaPrevia(state: ConversationState): Produto[] {
+  const pedidas = state.coresPedidasNaPrevia ?? [];
+  return produtosDoPedido(state).flatMap((g) =>
+    g.cores.filter((c, i) => i === 0 || pedidas.some((x) => mesmaCor(x, c))).map((c) => comCor(g, c))
+  );
+}
+
+/** Cores do pedido ainda sem prévia, nos produtos que já têm prévia com a logo atual. */
+export function coresPendentes(state: ConversationState): Array<{ id: string; nome: string; cores: string[] }> {
+  const arte = arteParaPrevia(state);
+  if (!arte) return [];
+  return produtosDoPedido(state).flatMap((g) => {
+    const temPrevia = g.cores.some((c) => jaPedida(state, arte.arteRef, g.id, c));
+    const cores = g.cores.filter((c): c is string => !!c && !jaPedida(state, arte.arteRef, g.id, c));
+    return temPrevia && cores.length ? [{ id: g.id, nome: g.nome, cores }] : [];
+  });
+}
+
+const juntar = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(", ")} e ${xs.at(-1)}` : (xs[0] ?? ""));
+
+/** Uma frase por produto pedido no turno; oferece as cores que ainda faltam. */
+function fraseDasPrevias(state: ConversationState, pedidas: Produto[]): string {
+  const pendentes = coresPendentes(state);
+  const porProduto = new Map<string, Produto[]>();
+  for (const p of pedidas) porProduto.set(p.id, [...(porProduto.get(p.id) ?? []), p]);
+  return [...porProduto.values()]
+    .map((ps) => {
+      const nome = ps[0].nome;
+      const cores = ps.flatMap((p) => (p.cor ? [p.cor] : []));
+      const faltam = pendentes.find((x) => x.id === ps[0].id)?.cores ?? [];
+      if (cores.length > 1) return `Vou montar as prévias do produto ${nome} nas cores ${juntar(cores)} e te mando aqui em instantes.${oferta(faltam)}`;
+      if (!faltam.length) return FRASE_PREVIA(nome);
+      return `Vou montar uma prévia com a sua logo no produto ${nome} na cor ${cores[0]} e te mando aqui em instantes.${oferta(faltam)}`;
+    })
+    .join(" ");
+}
+const oferta = (faltam: string[]) => (faltam.length ? ` Se quiser ver nas outras cores (${juntar(faltam)}), é só pedir.` : "");
 
 /** A última arte registrada cujo arquivo chegou pelo WhatsApp em imagem (PDF não dispara). */
 export function arteParaPrevia(state: ConversationState): { arteRef: string; arquivo: ArquivoRecebido; posicao?: string } | null {
@@ -56,40 +104,50 @@ export function arteParaPrevia(state: ConversationState): { arteRef: string; arq
   return null;
 }
 
-/** Devolve a frase a acrescentar à resposta, ou null quando a prévia não foi pedida. Nunca lança. */
+/** Devolve a frase a acrescentar à resposta, ou null quando nenhuma prévia foi pedida. Nunca lança. */
 export async function pedirPreviaNoFimDoTurno(state: ConversationState, client: BrindeMeClient, logger: Logger): Promise<string | null> {
   if (state.canal !== "whatsapp" || state.modo !== "ia") return null;
   const arte = arteParaPrevia(state);
-  const produto = arte && produtoInequivoco(state);
-  if (!arte || !produto) return null;
-  if (state.previas?.some((p) => p.arteRef === arte.arteRef && p.produtoId === produto.id)) return null;
-
-  try {
-    const imagemUrl = (await client.getProduct(produto.id)).images?.[0]?.url;
-    if (!imagemUrl) {
-      logger.log({ type: "state_change", change: "previa_sem_foto" });
-      return null;
+  if (!arte) return null;
+  const fotos = new Map<string, Promise<string | undefined>>();
+  const pedidas: Produto[] = [];
+  for (const produto of produtosParaPrevia(state)) {
+    if (jaPedida(state, arte.arteRef, produto.id, produto.cor)) continue;
+    try {
+      if (!fotos.has(produto.id)) fotos.set(produto.id, client.getProduct(produto.id).then((p) => p.images?.[0]?.url));
+      const imagemUrl = await fotos.get(produto.id);
+      if (!imagemUrl) {
+        logger.log({ type: "state_change", change: "previa_sem_foto" });
+        continue;
+      }
+      const ref = pedidoRef(state);
+      const r = await previaCrm.pedir({
+        telefone: state.telefone,
+        pedidoRef: ref,
+        idempotencia: `${ref}:${arte.arteRef}:${produto.id}${produto.cor ? `:${produto.cor}` : ""}:v1`,
+        arteRef: arte.arteRef,
+        logo: arte.arquivo,
+        produto: { ...produto, imagemUrl },
+        ...(arte.posicao ? { posicao: arte.posicao } : {}),
+      });
+      (state.previas ??= []).push({
+        arteRef: arte.arteRef,
+        produtoId: produto.id,
+        produtoNome: produto.nome,
+        ...(produto.cor ? { cor: produto.cor } : {}),
+        pedidas: r.versao,
+        ultimaId: r.previaId,
+      });
+      // Logo reenviada para um par que o CRM já tem: a prévia que existe já saiu (ou não vai sair); prometer de novo seria falso
+      if (r.status !== "PENDENTE" && r.status !== "GERADA") {
+        logger.log({ type: "state_change", change: `previa_ja_existente: ${r.status}` });
+        continue;
+      }
+      logger.log({ type: "state_change", change: "previa_pedida" });
+      pedidas.push(produto);
+    } catch (err) {
+      logger.log({ type: "state_change", change: `previa_crm_falhou: ${String(err).slice(0, 200)}` });
     }
-    const ref = pedidoRef(state);
-    const r = await previaCrm.pedir({
-      telefone: state.telefone,
-      pedidoRef: ref,
-      idempotencia: `${ref}:${arte.arteRef}:${produto.id}:v1`,
-      arteRef: arte.arteRef,
-      logo: arte.arquivo,
-      produto: { ...produto, imagemUrl },
-      ...(arte.posicao ? { posicao: arte.posicao } : {}),
-    });
-    (state.previas ??= []).push({ arteRef: arte.arteRef, produtoId: produto.id, produtoNome: produto.nome, pedidas: r.versao, ultimaId: r.previaId });
-    // Logo reenviada para um par que o CRM já tem: a prévia que existe já saiu (ou não vai sair); prometer de novo seria falso
-    if (r.status !== "PENDENTE" && r.status !== "GERADA") {
-      logger.log({ type: "state_change", change: `previa_ja_existente: ${r.status}` });
-      return null;
-    }
-    logger.log({ type: "state_change", change: "previa_pedida" });
-    return FRASE_PREVIA(produto.nome);
-  } catch (err) {
-    logger.log({ type: "state_change", change: `previa_crm_falhou: ${String(err).slice(0, 200)}` });
-    return null;
   }
+  return pedidas.length ? fraseDasPrevias(state, pedidas) : null;
 }
