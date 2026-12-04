@@ -26,8 +26,10 @@ const PRAZO_PONTE_MS = 90_000;
 // Enquanto uma rodada processa, a prévia não volta à fila (restart ou 2º worker não gera de novo)
 const RESERVA_SEGUNDOS = 300;
 
-export const LEGENDA_PREVIA = (produtoNome: string, versao: number) =>
-  `${versao > 1 ? `Nova prévia (versão ${versao}) da sua logo no produto ${produtoNome}.` : `Prévia ilustrativa da sua logo no produto ${produtoNome}.`} A arte final é conferida pela nossa equipe de design antes da produção. Quer mudar alguma coisa? É só me dizer.`;
+export const LEGENDA_PREVIA = (produtoNome: string, versao: number, cor?: string | null) => {
+  const produto = cor ? `${produtoNome} na cor ${cor}` : produtoNome;
+  return `${versao > 1 ? `Nova prévia (versão ${versao}) da sua logo no produto ${produto}.` : `Prévia ilustrativa da sua logo no produto ${produto}.`} A arte final é conferida pela nossa equipe de design antes da produção. Quer mudar alguma coisa? É só me dizer.`;
+};
 export const AVISO_FALHA_PREVIA = "Não consegui montar a prévia agora. Passei sua logo para a nossa equipe de design, que te manda por aqui.";
 const NOTA_FALHA = "[Não foi possível gerar a prévia; o caso foi para a equipe de design]";
 
@@ -213,13 +215,13 @@ export async function processarPrevia(p: { id: string; tentativa: number }, deps
     const atual = await one<{ agent_mode: string }>("SELECT agent_mode FROM leads WHERE id = $1", [pv.lead_id]);
     if (atual?.agent_mode !== "ia") return log(await reter(p, pv));
 
-    const legenda = LEGENDA_PREVIA(pv.produto_nome, pv.versao);
+    const legenda = LEGENDA_PREVIA(pv.produto_nome, pv.versao, pv.produto_cor);
     const r = await callPonte("/enviar-previa", {
       telefone: pv.phone,
       url: urlAbsoluta(await armazem().urlTemporaria(arquivo, URL_TEMPORARIA_S)),
       legenda,
       chave: `previa:${pv.id}`,
-      nota: `[Prévia enviada ao cliente: ${pv.produto_nome}, versão ${pv.versao}. Legenda: "${legenda}"]`.slice(0, 500),
+      nota: `[Prévia enviada ao cliente: ${pv.produto_nome}${pv.produto_cor ? ` (${pv.produto_cor})` : ""}, versão ${pv.versao}. Legenda: "${legenda}"]`.slice(0, 500),
     }, PRAZO_PONTE_MS);
     if (r.ok) return log((await gravar(p, "status = 'ENVIADA', enviada_em = NOW()")) ? "enviada" : "descartado");
     if (r.status === 409 && r.error === "atendente") return log(await reter(p, pv));

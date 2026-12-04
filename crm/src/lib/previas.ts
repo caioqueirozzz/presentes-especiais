@@ -68,8 +68,9 @@ export async function criarPrevia(p: {
   // da cadeia, com o status dela; o agente só promete a prévia se ela ainda vai sair
   const doPar = await one<Linha>(
     `SELECT id, versao, status FROM design_previas WHERE lead_id = $1 AND pedido_ref = $2 AND logo_sha256 = $3 AND produto_id = $4
+       AND produto_cor IS NOT DISTINCT FROM $5
      ORDER BY versao DESC LIMIT 1`,
-    [p.leadId, p.pedidoRef, sha, p.produto.id]
+    [p.leadId, p.pedidoRef, sha, p.produto.id, p.produto.cor ?? null]
   );
   if (doPar) return criada(doPar);
   await conferirGuarda(p.leadId);
@@ -122,7 +123,8 @@ export async function ajustarPrevia(p: { leadId: string; baseId: string; idempot
     // A versão seguinte já existe (outra chave, ou chamada concorrente): devolve a que está lá
     const ja = await one<Linha>(
       `SELECT n.id, n.versao, n.status FROM design_previas b JOIN design_previas n
-         ON n.lead_id = b.lead_id AND n.pedido_ref = b.pedido_ref AND n.logo_sha256 = b.logo_sha256 AND n.produto_id = b.produto_id AND n.versao = b.versao + 1
+         ON n.lead_id = b.lead_id AND n.pedido_ref = b.pedido_ref AND n.logo_sha256 = b.logo_sha256 AND n.produto_id = b.produto_id
+           AND n.produto_cor IS NOT DISTINCT FROM b.produto_cor AND n.versao = b.versao + 1
        WHERE b.id = $1 AND b.lead_id = $2`,
       [p.baseId, p.leadId]
     );
@@ -133,8 +135,8 @@ export async function ajustarPrevia(p: { leadId: string; baseId: string; idempot
 
 /** 3º pedido de mudança: o designer assume. A logo entra como ORIGINAL; as prévias, como MOCKUP (nunca ORIGINAL: a vetorização pega as ORIGINAL). */
 export async function escalarPrevias(p: { leadId: string; baseId: string; instrucao: string }): Promise<{ jobId: string }> {
-  const base = await one<{ logo_arquivo: string; pedido_ref: string; logo_sha256: string; produto_id: string }>(
-    "SELECT logo_arquivo, pedido_ref, logo_sha256, produto_id FROM design_previas WHERE id = $1 AND lead_id = $2",
+  const base = await one<{ logo_arquivo: string; pedido_ref: string; logo_sha256: string; produto_id: string; produto_cor: string | null }>(
+    "SELECT logo_arquivo, pedido_ref, logo_sha256, produto_id, produto_cor FROM design_previas WHERE id = $1 AND lead_id = $2",
     [p.baseId, p.leadId]
   );
   if (!base) throw new PreviaError("Prévia não encontrada.", 404);
@@ -149,9 +151,10 @@ export async function escalarPrevias(p: { leadId: string; baseId: string; instru
   });
   const previas = await query<{ id: string; versao: number; arquivo: string }>(
     `SELECT id, versao, arquivo FROM design_previas
-     WHERE lead_id = $1 AND pedido_ref = $2 AND logo_sha256 = $3 AND produto_id = $4 AND arquivo IS NOT NULL AND job_id IS NULL
+     WHERE lead_id = $1 AND pedido_ref = $2 AND logo_sha256 = $3 AND produto_id = $4 AND produto_cor IS NOT DISTINCT FROM $5
+       AND arquivo IS NOT NULL AND job_id IS NULL
      ORDER BY versao`,
-    [p.leadId, base.pedido_ref, base.logo_sha256, base.produto_id]
+    [p.leadId, base.pedido_ref, base.logo_sha256, base.produto_id, base.produto_cor]
   );
   const imagens = await Promise.all(previas.map((v) => armazem().ler(v.arquivo)));
   await transaction(async (tx) => {
