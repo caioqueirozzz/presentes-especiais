@@ -86,6 +86,29 @@ describe("previa_outras_cores no turno", () => {
     const r = await turno(s, llm);
     expect(llm.ferramentas[0]).toContain("previa_outras_cores");
     expect(pedidos.map((p) => p.produto.cor)).toEqual(["Preto", "Prata", "Vermelho"]);
-    expect(r.response).toBe("Claro!\n\nVou montar as prévias do produto Caixa de Som nas cores Prata e Vermelho e te mando aqui em instantes.");
+    expect(r.response).toBe(FRASE_OUTRAS);
+  });
+
+  it("o texto do modelo que descreve as prévias antes de elas existirem é trocado pela frase (teste ao vivo de 03/12)", async () => {
+    const s = await comPrimeiraPrevia();
+    const inventado = "Aqui estão as prévias:\n- **Caixa de Som (Prata)**: [Prévia ilustrativa da sua logo no produto Caixa de Som na cor Prata.]";
+    const r = await turno(s, new ScriptedLLM([toolUse("previa_outras_cores", {}), endTurn(inventado)]));
+    expect(r.response).toBe(FRASE_OUTRAS);
+  });
+
+  it("CRM fora: nenhuma prévia pedida e segue o texto do modelo", async () => {
+    const s = await comPrimeiraPrevia();
+    setPreviaCrm({
+      async pedir() {
+        throw new Error("CRM fora");
+      },
+      async ajustar() {
+        return {};
+      },
+    });
+    const r = await turno(s, new ScriptedLLM([toolUse("previa_outras_cores", {}), endTurn("Já peço as outras cores.")]));
+    expect(r.response).toBe("Já peço as outras cores.");
   });
 });
+
+const FRASE_OUTRAS = "Vou montar as prévias do produto Caixa de Som nas cores Prata e Vermelho e te mando aqui em instantes.";

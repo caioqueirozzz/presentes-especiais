@@ -369,6 +369,7 @@ export async function runTurn(
   let escolhaRecusadaNoTurno = false;
   let estimativaNoTurno = false;
   let ajusteEncaminhado: string | undefined;
+  let outrasCoresNoTurno = false;
   const resultado = (response: string | null): TurnResult => ({
     response,
     toolsCalled,
@@ -522,6 +523,7 @@ export async function runTurn(
           const o = output as { status?: unknown; mensagem?: unknown } | null;
           if (o?.status === "encaminhado" && typeof o.mensagem === "string") ajusteEncaminhado = o.mensagem;
         }
+        if (toolName === "previa_outras_cores" && (output as { status?: unknown } | null)?.status === "previas_pedidas") outrasCoresNoTurno = true;
 
         // Contagem centralizada de falhas de infraestrutura. Antes cada tool
         // engolia o erro internamente e o contador nunca subia, então a regra
@@ -769,7 +771,8 @@ export async function runTurn(
       if (!transferred && !toolsCalled.some((t) => t.name === "encaminhar_design")) {
         const frase = await pedirPreviaNoFimDoTurno(state, client, logger);
         opcoes.signal?.throwIfAborted();
-        if (frase) text = [text, frase].filter(Boolean).join("\n\n");
+        // Pedidas as outras cores, o modelo descrevia prévias que ainda não existiam (teste ao vivo de 03/12): vale só a frase
+        if (frase) text = outrasCoresNoTurno ? frase : [text, frase].filter(Boolean).join("\n\n");
       }
 
       logger.log({
