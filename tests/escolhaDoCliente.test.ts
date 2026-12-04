@@ -108,6 +108,32 @@ describe("estimativa só com o produto que o cliente escolheu (SP-21 de 02/12)",
     expect(s.fichaPedido).toBeUndefined();
   });
 
+  it("recusada e o modelo pede confirmação: é cobrado uma vez com a mensagem do cliente (testes ao vivo de 03/12)", async () => {
+    const s = comDuasOpcoes();
+    const llm = new ScriptedLLM([preparar(), endTurn("Me confirme a escolha da caneca?"), endTurn("Qual das duas?")]);
+    await turno(s, "quero 50 da primeira", llm);
+    expect(llm.seen).toHaveLength(3);
+    const cobranca = JSON.stringify(llm.seen[2].at(-1));
+    expect(cobranca).toContain("faltou escolha_do_cliente");
+    expect(cobranca).toContain("quero 50 da primeira");
+    expect(cobranca).toContain("Não peça ao cliente para confirmar");
+  });
+
+  it("cobrado, o modelo chama com a escolha: estima no mesmo turno", async () => {
+    const s = comDuasOpcoes();
+    const llm = new ScriptedLLM([preparar(), endTurn("Me confirme a escolha?"), preparar("da primeira"), endTurn("Resumo.")]);
+    await turno(s, "quero 50 da primeira", llm);
+    expect(s.fichaPedido?.resumo.itens[0].subproduto_id).toBe("sub-001-branco");
+  });
+
+  it("ignorada a cobrança, não há segunda: a resposta segue", async () => {
+    const s = comDuasOpcoes();
+    const llm = new ScriptedLLM([preparar(), endTurn("Confirma?"), endTurn("Qual das duas opções?")]);
+    const r = await turno(s, "me passa o orçamento", llm);
+    expect(llm.seen).toHaveLength(3);
+    expect(r.response).toBe("Qual das duas opções?");
+  });
+
   it("uma opção só: estima sem citar a escolha", async () => {
     const s = comDuasOpcoes();
     s.ultimasOpcoes = s.ultimasOpcoes!.slice(0, 1);

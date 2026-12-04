@@ -65,6 +65,9 @@ const COBRANCA_DE_TOTAL =
   "[aviso do sistema, não do cliente] Sua resposta traz um total estimado, mas preparar_orcamento não foi chamada neste turno: o valor pode estar velho ou errado. Para mostrar a estimativa, chame preparar_orcamento com os itens; sem ela, não escreva total.";
 const COBRANCA_DE_MARCADOR =
   "[aviso do sistema, não do cliente] Sua resposta repetiu uma anotação interna da conversa (texto entre colchetes). O cliente não vê essas anotações. Responda à última mensagem do cliente.";
+/** Testes ao vivo de 03/12: recusada a escolha, o modelo pedia "me confirme a escolha" em vez de chamar de novo. */
+const cobrancaDeEscolha = (mensagem: string) =>
+  `[aviso do sistema, não do cliente] preparar_orcamento recusou porque faltou escolha_do_cliente. A última mensagem do cliente foi: "${mensagem.slice(0, 300)}". Se ela aponta uma das opções mostradas, chame preparar_orcamento agora com escolha_do_cliente = o trecho dela. Se não aponta, pergunte qual das opções ele quer, citando cada uma pelo nome. Não peça ao cliente para confirmar a escolha.`;
 /** SP-25 de 03/12: no pedido de mudança o modelo imitava a nota da prévia em vez de chamar a ferramenta, e depois prometia a prévia. */
 const COBRANCA_COM_AJUSTE =
   " Se ele pediu mudança na prévia (tamanho, posição, cor da logo), chame ajustar_previa agora; sem a ferramenta, não diga que ajustou nem que vai enviar outra prévia.";
@@ -361,6 +364,7 @@ export async function runTurn(
   let cobrouArquivo = false;
   let cobrouMarcador = false;
   let cobrouTotal = false;
+  let cobrouEscolha = false;
   let arquivoTratado = false;
   /** O resumo do orçamento pediu "pode enviar?": um "sim" à pergunta de design viraria a confirmação. */
   let pediuConfirmacao = false;
@@ -665,6 +669,16 @@ export async function runTurn(
         }
         text = semMarcadorInterno(text);
         logger.log({ type: "state_change", change: "marcador_interno_removido" });
+      }
+
+      if (escolhaRecusadaNoTurno && !estimativaNoTurno && !transferred) {
+        logger.log({ type: "state_change", change: cobrouEscolha ? "escolha_cobrada_ignorada" : "escolha_cobrada" });
+        if (!cobrouEscolha) {
+          cobrouEscolha = true;
+          messages.push({ role: "assistant", content: response.content });
+          messages.push({ role: "user", content: cobrancaDeEscolha(userMessage) });
+          continue;
+        }
       }
 
       if (TOTAL_SEM_ESTIMATIVA.test(text) && !toolsCalled.some((t) => t.name === "preparar_orcamento")) {
