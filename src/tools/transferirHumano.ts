@@ -96,7 +96,7 @@ export async function transferirHumanoHandler(
       return {
         erro: "sem_email",
         instrucao_ao_agente:
-          "A estimativa ainda não tem o e-mail do cliente. Peça o e-mail para a equipe enviar o orçamento; quando ele mandar, chame preparar_orcamento de novo com os mesmos itens e o e-mail.",
+          "A estimativa ainda não tem o e-mail do cliente. Diga que falta só o e-mail dele para a equipe enviar o orçamento e peça o e-mail. Não diga que a equipe tentou enviar nem que algo falhou. Quando ele mandar, chame preparar_orcamento de novo com os mesmos itens e o e-mail.",
       };
     }
     // A confirmação é uma mensagem do cliente DEPOIS do resumo; no mesmo turno ele nem viu o resumo.

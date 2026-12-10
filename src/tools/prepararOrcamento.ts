@@ -242,7 +242,7 @@ export async function prepararOrcamentoHandler(
         status: "ficha_ja_apresentada",
         resumo: anterior.resumo,
         instrucao:
-          'O cliente já viu esta ficha. Se a última mensagem dele aceita o envio (qualquer forma: "pode enviar", "pode mandar pra equipe", "sim", "fechado"), chame transferir_humano com motivo "orcamento_para_emitir" agora, sem mostrar o resumo de novo. Se não confirma, responda ao que ele disse.',
+          'O cliente já viu esta ficha. Se a última mensagem dele aceita o envio (qualquer forma: "pode enviar", "pode mandar pra equipe", "sim", "fechado"), chame transferir_humano com motivo "orcamento_para_emitir" agora, sem mostrar o resumo de novo. Se não confirma, responda só ao que ele disse, sem mostrar o resumo de novo nem pedir o e-mail de novo (o e-mail é pedido de novo quando ele aceitar o envio).',
       };
     }
 

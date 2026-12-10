@@ -131,17 +131,20 @@ export interface ConversationState {
   ciclo?: number;
   /** Ciclo (pedido) em que a Lia já fez as perguntas de design. Ausente = ainda não perguntou. */
   perguntasDesignNoCiclo?: number;
-  /** Prévias pedidas no pedido atual, uma entrada por par arte×produto. iniciar_novo_pedido zera. */
+  /** Prévias pedidas no pedido atual, uma entrada por arte×produto×cor. iniciar_novo_pedido zera. */
   previas?: Array<{
     arteRef: string;
     produtoId: string;
     produtoNome: string;
+    cor?: string;
     /** Quantas prévias o CRM aceitou para o par: 1 é a original; o limite é 3. */
     pedidas: number;
     /** Id da última prévia no CRM: o ajuste parte dela. */
     ultimaId: string;
     escalada?: boolean;
   }>;
+  /** Cores que o cliente pediu ver na prévia além da 1ª (previa_outras_cores). iniciar_novo_pedido zera. */
+  coresPedidasNaPrevia?: string[];
   /** Último veredito do modelo sobre o sinal de arte: vale enquanto o ciclo e os candidatos forem os mesmos. */
   sinalDeArte?: { ciclo: number; candidatos: number; tem: boolean };
   /** Quando o pedido novo em andamento começou: o que veio antes dele é de pedidos anteriores. */

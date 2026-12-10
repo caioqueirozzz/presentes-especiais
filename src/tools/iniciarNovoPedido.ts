@@ -75,6 +75,7 @@ export async function iniciarNovoPedidoHandler(input: IniciarNovoPedidoInput, st
   state.escolhaRecusada = undefined;
   state.produtosDetalhados = undefined;
   state.previas = undefined;
+  state.coresPedidasNaPrevia = undefined;
   state.fichaPedido = undefined;
   state.orcamentoEnviado = undefined;
   // A arte que o cliente mandou nesta mensagem é do pedido novo: registrar_arte pode ter vindo antes, no mesmo turno

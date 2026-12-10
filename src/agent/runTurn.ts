@@ -20,7 +20,7 @@ import { scoreDoLead } from "../integrations/crm/lead.js";
 import { PEDIU_A_ARTE, PERGUNTA_DE_DESIGN, perguntasDeDesignLiberadas, temSinalDeArte } from "./perguntasDeDesign.js";
 import { arquivosDaUltimaMensagem, enviarLogosAoDesign } from "../tools/registrarArte.js";
 import { encaminharDesignHandler } from "../tools/encaminharDesign.js";
-import { pedirPreviaNoFimDoTurno } from "./previa.js";
+import { coresPendentes, pedirPreviaNoFimDoTurno } from "./previa.js";
 import { previaAjusteLigada } from "../tools/ajustarPrevia.js";
 import { AVISO_ESTIMATIVA } from "../tools/prepararOrcamento.js";
 import {
@@ -62,9 +62,14 @@ export function semMarcadorInterno(texto: string): string {
 /** "Total estimado" é a frase do resumo de preparar_orcamento; sem a ferramenta no turno, o valor veio do histórico (SP-04 de 01/12). */
 const TOTAL_SEM_ESTIMATIVA = /total\s+estimado/i;
 const COBRANCA_DE_TOTAL =
-  "[aviso do sistema, não do cliente] Sua resposta traz um total estimado, mas preparar_orcamento não foi chamada neste turno: o valor pode estar velho ou errado. Para mostrar a estimativa, chame preparar_orcamento com os itens; sem ela, não escreva total.";
+  "[aviso do sistema, não do cliente] Sua resposta traz um total estimado, mas nenhuma estimativa saiu neste turno: o valor pode estar velho ou errado. Para mostrar a estimativa, chame preparar_orcamento com os itens; sem ela, não escreva total.";
+/** Teste ao vivo de 03/12: com a ficha já mostrada, o modelo reescrevia o resumo e pedia o e-mail a cada turno. */
+const COBRANCA_DE_RESUMO_REPETIDO = " O cliente já viu o resumo: não o repita nem peça o e-mail de novo; responda ao que ele disse.";
 const COBRANCA_DE_MARCADOR =
   "[aviso do sistema, não do cliente] Sua resposta repetiu uma anotação interna da conversa (texto entre colchetes). O cliente não vê essas anotações. Responda à última mensagem do cliente.";
+/** Testes ao vivo de 03/12: recusada a escolha, o modelo pedia "me confirme a escolha" em vez de chamar de novo. */
+const cobrancaDeEscolha = (mensagem: string) =>
+  `[aviso do sistema, não do cliente] preparar_orcamento recusou porque faltou escolha_do_cliente. A última mensagem do cliente foi: "${mensagem.slice(0, 300)}". Se ela aponta uma das opções mostradas, chame preparar_orcamento agora com escolha_do_cliente = o trecho dela. Se não aponta, pergunte qual das opções ele quer, citando cada uma pelo nome. Não peça ao cliente para confirmar a escolha.`;
 /** SP-25 de 03/12: no pedido de mudança o modelo imitava a nota da prévia em vez de chamar a ferramenta, e depois prometia a prévia. */
 const COBRANCA_COM_AJUSTE =
   " Se ele pediu mudança na prévia (tamanho, posição, cor da logo), chame ajustar_previa agora; sem a ferramenta, não diga que ajustou nem que vai enviar outra prévia.";
@@ -333,12 +338,15 @@ export async function runTurn(
   if (indisponivel) logger.log({ type: "crm_score_indisponivel" });
   const systemPrompt = loadSystemPrompt(state, pedidosDoCliente);
 
-  // ajustar_previa só com PREVIA_AJUSTE=1, até o A/B (spec da prévia, D8)
-  const llmTools = tools.filter((t) => t.name !== "ajustar_previa" || previaAjusteLigada()).map((t) => ({
-    name: t.name,
-    description: t.description,
-    input_schema: t.inputSchema,
-  }));
+  // ajustar_previa só com PREVIA_AJUSTE=1, até o A/B (spec da prévia, D8); previa_outras_cores só com cor do pedido sem prévia
+  const temCorPendente = (state.previas?.length ?? 0) > 0 && coresPendentes(state).length > 0;
+  const llmTools = tools
+    .filter((t) => (t.name !== "ajustar_previa" || previaAjusteLigada()) && (t.name !== "previa_outras_cores" || temCorPendente))
+    .map((t) => ({
+      name: t.name,
+      description: t.description,
+      input_schema: t.inputSchema,
+    }));
 
   const doPedido = mensagensDoPedido(state);
   const messages = montarJanela(doPedido, userMessage, doPedido.length < state.historico.length);
@@ -358,6 +366,7 @@ export async function runTurn(
   let cobrouArquivo = false;
   let cobrouMarcador = false;
   let cobrouTotal = false;
+  let cobrouEscolha = false;
   let arquivoTratado = false;
   /** O resumo do orçamento pediu "pode enviar?": um "sim" à pergunta de design viraria a confirmação. */
   let pediuConfirmacao = false;
@@ -366,6 +375,7 @@ export async function runTurn(
   let escolhaRecusadaNoTurno = false;
   let estimativaNoTurno = false;
   let ajusteEncaminhado: string | undefined;
+  let outrasCoresNoTurno = false;
   const resultado = (response: string | null): TurnResult => ({
     response,
     toolsCalled,
@@ -519,6 +529,7 @@ export async function runTurn(
           const o = output as { status?: unknown; mensagem?: unknown } | null;
           if (o?.status === "encaminhado" && typeof o.mensagem === "string") ajusteEncaminhado = o.mensagem;
         }
+        if (toolName === "previa_outras_cores" && (output as { status?: unknown } | null)?.status === "previas_pedidas") outrasCoresNoTurno = true;
 
         // Contagem centralizada de falhas de infraestrutura. Antes cada tool
         // engolia o erro internamente e o contador nunca subia, então a regra
@@ -662,13 +673,23 @@ export async function runTurn(
         logger.log({ type: "state_change", change: "marcador_interno_removido" });
       }
 
-      if (TOTAL_SEM_ESTIMATIVA.test(text) && !toolsCalled.some((t) => t.name === "preparar_orcamento")) {
+      if (escolhaRecusadaNoTurno && !estimativaNoTurno && !transferred) {
+        logger.log({ type: "state_change", change: cobrouEscolha ? "escolha_cobrada_ignorada" : "escolha_cobrada" });
+        if (!cobrouEscolha) {
+          cobrouEscolha = true;
+          messages.push({ role: "assistant", content: response.content });
+          messages.push({ role: "user", content: cobrancaDeEscolha(userMessage) });
+          continue;
+        }
+      }
+
+      if (TOTAL_SEM_ESTIMATIVA.test(text) && !estimativaNoTurno) {
         // Insistindo, a resposta segue: quem decide é o modelo, o log registra.
         logger.log({ type: "state_change", change: cobrouTotal ? "total_sem_estimativa" : "total_sem_estimativa_cobrado" });
         if (!cobrouTotal) {
           cobrouTotal = true;
           messages.push({ role: "assistant", content: response.content });
-          messages.push({ role: "user", content: COBRANCA_DE_TOTAL });
+          messages.push({ role: "user", content: COBRANCA_DE_TOTAL + (state.fichaPedido ? COBRANCA_DE_RESUMO_REPETIDO : "") });
           continue;
         }
       }
@@ -768,7 +789,8 @@ export async function runTurn(
       if (!transferred && !toolsCalled.some((t) => t.name === "encaminhar_design")) {
         const frase = await pedirPreviaNoFimDoTurno(state, client, logger);
         opcoes.signal?.throwIfAborted();
-        if (frase) text = [text, frase].filter(Boolean).join("\n\n");
+        // Pedidas as outras cores, o modelo descrevia prévias que ainda não existiam (teste ao vivo de 03/12): vale só a frase
+        if (frase) text = outrasCoresNoTurno ? frase : [text, frase].filter(Boolean).join("\n\n");
       }
 
       logger.log({

@@ -242,7 +242,7 @@ describe("runTurn — Fase 4", () => {
 
   describe("total sem preparar_orcamento (SP-04 de 01/12)", () => {
     const cobrancas = (llm: ScriptedLLM) =>
-      llm.seen.flat().filter((m) => typeof m.content === "string" && m.content.includes("total estimado, mas preparar_orcamento")).length;
+      llm.seen.flat().filter((m) => typeof m.content === "string" && m.content.includes("total estimado, mas nenhuma estimativa saiu")).length;
     const rodar = async (llm: ScriptedLLM, msg = "volta pras canecas de antes") => {
       const state = createInitialState(TEL);
       return runTurn(msg, state, llm, new MockBrindeMeClient(), new Logger(state.conversaId));
@@ -260,10 +260,11 @@ describe("runTurn — Fase 4", () => {
 
     it("com preparar_orcamento no turno: não cobra", async () => {
       const llm = new ScriptedLLM([
+        toolUse("detalhar_produto", { produto_id: "prod-001", quantidade: 50 }),
         toolUse("preparar_orcamento", { tipo: "PF", nome: "Ana", email: "ana@exemplo.com", itens: [{ subproduto_id: "sub-001-branco", quantidade: 50 }] }),
         endTurn("Total estimado: R$ 500,00. Posso enviar?"),
       ]);
-      await rodar(llm, "50 da branca");
+      await rodar(llm, "50 da branca, PF, Ana, ana@exemplo.com");
       expect(cobrancas(llm)).toBe(0);
     });
 

@@ -80,6 +80,26 @@ describe("criarPrevia", () => {
     expect(r).toEqual({ previaId: v2.previaId, versao: 2, status: "PENDENTE" });
   });
 
+  it("mesmo produto em outra cor é outra prévia; a mesma cor devolve a existente", async () => {
+    const leadId = await criarLead();
+    const preto = await nova(leadId, { produto: { id: "prod-1", nome: "Caixa de Som", cor: "Preto", imagemUrl: FOTO } });
+    const prata = await nova(leadId, { produto: { id: "prod-1", nome: "Caixa de Som", cor: "Prata", imagemUrl: FOTO } });
+    expect(prata.previaId).not.toBe(preto.previaId);
+    expect(prata.versao).toBe(1);
+    const denovo = await nova(leadId, { produto: { id: "prod-1", nome: "Caixa de Som", cor: "Prata", imagemUrl: FOTO } });
+    expect(denovo.previaId).toBe(prata.previaId);
+  });
+
+  it("ajuste de uma cor não esbarra na versão da outra cor", async () => {
+    const leadId = await criarLead();
+    const preto = await nova(leadId, { produto: { id: "prod-1", nome: "Caixa de Som", cor: "Preto", imagemUrl: FOTO } });
+    const prata = await nova(leadId, { produto: { id: "prod-1", nome: "Caixa de Som", cor: "Prata", imagemUrl: FOTO } });
+    const pretoV2 = await ajustarPrevia({ leadId, baseId: preto.previaId, idempotencia: "aj-preto", instrucao: "maior" });
+    const prataV2 = await ajustarPrevia({ leadId, baseId: prata.previaId, idempotencia: "aj-prata", instrucao: "maior" });
+    expect(prataV2.previaId).not.toBe(pretoV2.previaId);
+    expect((await linha(prataV2.previaId))!.produto_cor).toBe("Prata");
+  });
+
   it("pedido_ref novo gera versão 1 nova para o mesmo par", async () => {
     const leadId = await criarLead();
     const a = await nova(leadId, { idempotencia: "k1" });

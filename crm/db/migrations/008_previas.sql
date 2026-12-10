@@ -37,4 +37,4 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_design_previas_idempotencia ON design_previ
 CREATE INDEX IF NOT EXISTS idx_design_previas_fila ON design_previas(status, proxima_tentativa_em);
 CREATE INDEX IF NOT EXISTS idx_design_previas_lead ON design_previas(lead_id, created_at);
 CREATE UNIQUE INDEX IF NOT EXISTS uq_design_previas_versao
-  ON design_previas(lead_id, pedido_ref, logo_sha256, produto_id, versao);
+  ON design_previas(lead_id, pedido_ref, logo_sha256, produto_id, COALESCE(produto_cor, ''), versao);

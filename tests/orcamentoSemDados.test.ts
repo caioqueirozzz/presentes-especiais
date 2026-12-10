@@ -86,6 +86,8 @@ describe("preparar_orcamento só com o e-mail que o cliente deu (eval 39; desde 
     const llm = new ScriptedLLM([toolUse("transferir_humano", { motivo: "orcamento_para_emitir", prioridade: "normal" }), endTurn("Me passa o e-mail?")]);
     await runTurn("pode enviar", state, llm, new MockBrindeMeClient(), new Logger(state.conversaId));
     expect(JSON.stringify(llm.seen[1].at(-1))).toContain("sem_email");
+    // Teste ao vivo de 03/12: a Lia disse "a equipe não conseguiu enviar o orçamento"
+    expect(JSON.stringify(llm.seen[1].at(-1))).toContain("Não diga que a equipe tentou enviar nem que algo falhou");
     expect(state.modo).toBe("ia");
   });
 
@@ -105,6 +107,41 @@ describe("preparar_orcamento só com o e-mail que o cliente deu (eval 39; desde 
     expect(r).toContain("orcamento_para_emitir");
     expect(state.fichaPedido?.resumo.email).toBe("ana@exemplo.com");
     expect(state.cliente.email).toBe("ana@exemplo.com");
+  });
+
+  it("ficha já mostrada e o modelo reescreve o resumo: é cobrado e manda não repetir nem pedir o e-mail (teste ao vivo de 03/12)", async () => {
+    await usarIndiceDoMock();
+    const state = createInitialState("5583999990000");
+    state.cliente.nome = "Cliente";
+    await runTurn("50 canecas brancas, PF, Ana", state, new ScriptedLLM([
+      toolUse("detalhar_produto", { produto_id: "prod-001", quantidade: 50 }),
+      preparar(""),
+      endTurn("Resumo. Me passa o e-mail?"),
+    ]), new MockBrindeMeClient(), new Logger(state.conversaId));
+    const llm = new ScriptedLLM([
+      preparar(""),
+      endTurn("Logo registrada! 50× Caneca. Total estimado: R$ 500,00. Agora só falta o seu e-mail."),
+      endTurn("Logo registrada!"),
+    ]);
+    const r = await runTurn("segue a logo", state, llm, new MockBrindeMeClient(), new Logger(state.conversaId));
+    expect(JSON.stringify(llm.seen[1].at(-1))).toContain("ficha_ja_apresentada");
+    expect(llm.seen).toHaveLength(3);
+    expect(JSON.stringify(llm.seen[2].at(-1))).toContain("não o repita nem peça o e-mail de novo");
+    expect(r.response).toBe("Logo registrada!");
+  });
+
+  it("a ficha já mostrada não manda mostrar o resumo nem pedir o e-mail de novo", async () => {
+    await usarIndiceDoMock();
+    const state = createInitialState("5583999990000");
+    state.cliente.nome = "Cliente";
+    await runTurn("50 canecas brancas, PF, Ana", state, new ScriptedLLM([
+      toolUse("detalhar_produto", { produto_id: "prod-001", quantidade: 50 }),
+      preparar(""),
+      endTurn("Resumo."),
+    ]), new MockBrindeMeClient(), new Logger(state.conversaId));
+    const llm = new ScriptedLLM([preparar(""), endTurn("Certo!")]);
+    await runTurn("segue a logo", state, llm, new MockBrindeMeClient(), new Logger(state.conversaId));
+    expect(JSON.stringify(llm.seen[1].at(-1))).toContain("sem mostrar o resumo de novo nem pedir o e-mail de novo");
   });
 
   it("sem o campo, usa o e-mail que o cliente já deu na conversa (replay de 02/12)", async () => {

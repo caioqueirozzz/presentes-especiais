@@ -115,6 +115,11 @@ describe("funções puras", () => {
 });
 
 describe("fila", () => {
+  it("LEGENDA_PREVIA com cor diz a cor, para o cliente distinguir as prévias", () => {
+    expect(LEGENDA_PREVIA("Caixa de Som", 1, "Prata")).toMatch(/^Prévia ilustrativa da sua logo no produto Caixa de Som na cor Prata\. A arte final/);
+    expect(LEGENDA_PREVIA("Caixa de Som", 2, "Prata")).toMatch(/^Nova prévia \(versão 2\) da sua logo no produto Caixa de Som na cor Prata\./);
+  });
+
   it("prévia pega fica reservada: outra rodada não pega de novo enquanto processa", async () => {
     await previa();
     expect(await pegarProximaPrevia()).not.toBeNull();
