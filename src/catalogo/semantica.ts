@@ -250,11 +250,22 @@ export function tipoMaisProximo(retrato: RetratoSemantico, vetorConsulta: Float3
  * Consulta que já é o nome de um tipo do catálogo vale como tipo_produto: o modelo omitia o campo e "camisa" trazia
  * toalha e chaveiro pelo piso de texto (SP-10 de 01/12). Medido em 02/12: tipos de verdade ≥ 0,875 ("camisa" → camiseta
  * 0,881), o resto ≤ 0,785 ("placa de carro" → placa, "garrafa térmica" → garrafa 0,773).
+ * Em 03/12, 94 consultas reais: a 0,75 com folga de 0,05 sobre o 2º tipo, 20 de 22 novos filtros certos ("cadeira de
+ * praia" → cadeira, "camisa polo" → camiseta); a folga tira os empates ("almofada de pescoço"). Erro conhecido: "placa de carro" → placa.
  */
-export const PISO_TIPO_DA_CONSULTA = 0.85;
+export const PISO_TIPO_DA_CONSULTA = 0.75;
+export const FOLGA_TIPO_DA_CONSULTA = 0.05;
 export function tipoDaConsulta(retrato: RetratoSemantico, vetorConsulta: Float32Array): string | null {
-  const t = tipoMaisProximo(retrato, vetorConsulta);
-  return t && t.nota >= PISO_TIPO_DA_CONSULTA ? t.tipo : null;
+  const { vetoresTipo, tipos } = retrato;
+  if (!vetoresTipo) return null;
+  const emUso = new Set(tipos.values());
+  const notas = [...vetoresTipo.linhaDe]
+    .filter(([tipo]) => emUso.has(tipo))
+    .map(([tipo, linha]) => ({ tipo, nota: cossenoNaLinha(vetorConsulta, vetoresTipo.matriz, linha, vetoresTipo.dimensao) }))
+    .sort((a, b) => b.nota - a.nota);
+  const [primeiro, segundo] = notas;
+  if (!primeiro || primeiro.nota < PISO_TIPO_DA_CONSULTA) return null;
+  return !segundo || primeiro.nota - segundo.nota >= FOLGA_TIPO_DA_CONSULTA ? primeiro.tipo : null;
 }
 
 /**

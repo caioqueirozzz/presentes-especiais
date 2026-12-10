@@ -112,6 +112,15 @@ export type Ajuste = (
       preco_unitario_minimo?: number;
       total_estimado?: number;
     }
+  | {
+      // O índice não tem faixa para a quantidade; o preço só sai se o site cotar, senão a equipe confirma
+      tipo: "valor_com_equipe";
+      produto_id: string;
+      nome: string;
+      quantidade: number;
+      preco_unitario?: number;
+      total_estimado?: number;
+    }
 ) & {
   /** Cor que o preço cota (a mais barata pelo índice): sem ela o modelo falaria o valor de uma cor como se fosse de todas. */
   cor?: string;
@@ -590,6 +599,15 @@ function propor(
             cor: o.cores[0].cor,
           });
         }
+      }
+    } else if (motivo === "sem_faixa_de_preco" && !jaTem("valor_com_equipe")) {
+      const s = p.subprodutos.find((x) => x.estoque >= base.quantidade) ?? p.subprodutos[0];
+      if (s) {
+        ajustes.push({
+          ajuste: { tipo: "valor_com_equipe", produto_id: p.id, nome: p.nome, quantidade: base.quantidade },
+          subprodutoId: s.id,
+          cor: s.cor,
+        });
       }
     } else if (motivo === "acima_do_orcamento" && !jaTem("aumentar_orcamento")) {
       const preco = base.detalhe.menor_preco_unitario;

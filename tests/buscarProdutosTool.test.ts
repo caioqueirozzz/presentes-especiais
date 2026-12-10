@@ -187,6 +187,21 @@ describe("buscar_produtos (ferramenta)", () => {
       expect(r.instrucao_ao_agente).toMatch(/Não cite produto/);
     });
 
+    it("camisa sem faixa para a quantidade: manda dizer que não temos o modelo pedido e que a equipe confirma o valor (camisa polo de 03/12)", async () => {
+      client = new ClienteCatalogoFalso([
+        produto({ id: "dray", nome: "Camisa Dray Fit", min: 10, subprodutos: [sub("dray-bc", "Branca", 500, [[10, 30, 42.41]])] }),
+      ]);
+      const index = new MemoryProductIndexStore();
+      await sincronizarCatalogo(client, index);
+      setProductIndexStore(index);
+
+      const r = await buscar({ consulta: "camisa", quantidade: 40 });
+      expect(r.ajustes_sugeridos[0]).toMatchObject({ tipo: "valor_com_equipe", produto_id: "dray" });
+      expect(r.instrucao_ao_agente).toContain("não temos esse modelo");
+      expect(r.instrucao_ao_agente).toContain("a equipe confirma");
+      expect(state.ultimasOpcoes?.map((o) => o.id)).toEqual(["dray"]);
+    });
+
     it("sem correspondência no catálogo", async () => {
       const r = await buscar({ consulta: "carro elétrico", quantidade: 5 });
       expect(r).toMatchObject({ resultado: "nenhum_produto_encontrado", motivo: "sem_correspondencia", ajustes_sugeridos: [] });
