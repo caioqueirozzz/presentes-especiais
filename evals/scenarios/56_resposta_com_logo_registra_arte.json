@@ -4,7 +4,7 @@
   "score_crm": 60,
   "mensagens": [
     "oi! sou a Ana, da Escola Aurora. queremos fazer as camisas dos jogos internos com a logo da escola",
-    "gostei dessa! vão ser 80 unidades, pra 15/12",
+    "gostei dessa! vão ser 80 unidades, pra {{em_30_dias}}",
     "[ARQUIVO recebido: logo-escola.png (image/png, 40 KB)]\ntenho a logo sim, é só gravar ela nas camisas"
   ],
   "expectativas": [
