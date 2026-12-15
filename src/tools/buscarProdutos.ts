@@ -295,6 +295,21 @@ function quantidadeDoCliente(state: ConversationState, quantidade: number): bool
   return doCliente.some((m) => solto.test(m.content.replace(/(\d)\.(?=\d{3}\b)/g, "$1")));
 }
 
+/**
+ * "Miniatura" sozinha não diz o objeto, e no catálogo "miniatura de empilhadeira" e "miniatura de carro" são tipos diferentes
+ * (rotulador). Com o complemento cortado, a empilhadeira sem estoque virava Fusca (evals 44 a 46, 15/12): volta da consulta.
+ */
+export function tipoComObjeto(tipo: string | undefined, consulta: string): string | undefined {
+  if (!tipo || !/^miniaturas?$/i.test(tipo.trim())) return tipo;
+  const objeto = consulta
+    .replace(/\s+(?:para|pra|com)\s.*$/i, "")
+    .replace(/\bminiaturas?\b|\d+/gi, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/^(?:d[eoa]s?|em)\s+|\s+(?:d[eoa]s?|em)$/gi, "");
+  return /[a-zà-ú]{3}/i.test(objeto) ? `miniatura de ${objeto}` : "miniatura";
+}
+
 export async function buscarProdutosHandler(
   input: BuscarProdutosInput,
   state: ConversationState,
@@ -321,7 +336,7 @@ export async function buscarProdutosHandler(
   const recomendacao = await recomendar(
     {
       consulta: input.consulta,
-      tipoProduto: input.tipo_produto,
+      tipoProduto: tipoComObjeto(input.tipo_produto, input.consulta),
       quantidade: input.quantidade,
       precoMaxUnitario: input.preco_max_unitario,
       orcamentoTotal: input.orcamento_total,
