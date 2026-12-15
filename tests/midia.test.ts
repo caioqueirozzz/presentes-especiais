@@ -6,6 +6,8 @@ import { salvarMidia, TAMANHO_MAXIMO_BYTES } from "../src/whatsapp/midia.js";
 
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
 const JPG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00]).toString("base64");
+/** WebP de verdade, 2×2, gerado pelo sharp. */
+const WEBP = "UklGRjoAAABXRUJQVlA4IC4AAADwAQCdASoCAAIAAUAmJaACdLoB+AAETAAA/u9RL/vvQG8n//aWfpWPpWP4VAAA";
 
 describe("salvarMidia", () => {
   let dir: string;
@@ -55,6 +57,27 @@ describe("salvarMidia", () => {
     const svg = Buffer.from('﻿<?xml version="1.0"?>\n<svg xmlns="http://www.w3.org/2000/svg"></svg>').toString("base64");
     expect(salvarMidia(dir, "5583999990000", "p1", { mime: "application/pdf", base64: pdf }).ok).toBe(true);
     expect(salvarMidia(dir, "5583999990000", "s1", { mime: "image/svg+xml", base64: svg }).ok).toBe(true);
+  });
+
+  it("aceita a logo em WebP de verdade", () => {
+    const r = salvarMidia(dir, "5583999990000", "w1", { mime: "image/webp", base64: WEBP, nome: "logo.webp" });
+    expect(r).toMatchObject({ ok: true, arquivo: { mime: "image/webp", nome: "logo.webp", caminho: join(dir, "5583999990000", "w1.webp") } });
+    expect(r.ok && readFileSync(r.arquivo.caminho).equals(Buffer.from(WEBP, "base64"))).toBe(true);
+  });
+
+  it.each([
+    ["PNG", PNG],
+    ["texto", Buffer.from("isto não é webp").toString("base64")],
+    ["áudio WAV, que também começa com RIFF", Buffer.from("RIFF\0\0\0\0WAVEfmt ").toString("base64")],
+    ["WEBP sem o RIFF", Buffer.from("XXXX\0\0\0\0WEBPVP8 ").toString("base64")],
+    ["arquivo cortado no RIFF", Buffer.from("RIFF").toString("base64")],
+  ])("recusa .webp que na verdade é %s, sem gravar nada", (_nome, base64) => {
+    expect(salvarMidia(dir, "5583999990000", "w2", { mime: "image/webp", base64, nome: "logo.webp" })).toEqual({
+      ok: false,
+      nome: "logo.webp",
+      motivo: "o conteúdo não é um WebP de verdade",
+    });
+    expect(existsSync(join(dir, "5583999990000"))).toBe(false);
   });
 
   it("recusa formato fora da lista sem gravar nada", () => {

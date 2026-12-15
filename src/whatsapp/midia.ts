@@ -6,13 +6,14 @@ import type { MidiaBaixada } from "./canal.js";
 export const EXTENSOES_POR_MIME: Record<string, string> = {
   "image/png": "png",
   "image/jpeg": "jpg",
+  "image/webp": "webp",
   "image/svg+xml": "svg",
   "application/pdf": "pdf",
 };
 
 export const TAMANHO_MAXIMO_BYTES = 16 * 1024 * 1024;
 
-const NOME_DO_FORMATO: Record<string, string> = { png: "PNG", jpg: "JPG", svg: "SVG", pdf: "PDF" };
+const NOME_DO_FORMATO: Record<string, string> = { png: "PNG", jpg: "JPG", webp: "WebP", svg: "SVG", pdf: "PDF" };
 
 function comeca(dados: Buffer, bytes: number[]): boolean {
   return bytes.every((b, i) => dados[i] === b);
@@ -25,6 +26,9 @@ function conteudoConfere(ext: string, dados: Buffer): boolean {
       return comeca(dados, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
     case "jpg":
       return comeca(dados, [0xff, 0xd8, 0xff]);
+    case "webp":
+      // RIFF sozinho não basta: áudio WAV começa igual
+      return comeca(dados, [0x52, 0x49, 0x46, 0x46]) && comeca(dados.subarray(8), [0x57, 0x45, 0x42, 0x50]);
     case "pdf":
       return dados.subarray(0, 1024).includes("%PDF-");
     case "svg":

@@ -28,6 +28,19 @@ describe("registrarArte", () => {
     expect(result.status).toBe("arte_registrada");
   });
 
+  it("aceita WebP", async () => {
+    const state = createInitialState("5583999990000");
+    const result = await registrarArteHandler({ descricao_arquivo: "logo.webp" }, state, client) as { status: string };
+    expect(result.status).toBe("arte_registrada");
+  });
+
+  it("no WhatsApp, WebP que não chegou é arquivo não recebido, não formato recusado", async () => {
+    const state = createInitialState("5583999990000");
+    state.canal = "whatsapp";
+    const result = await registrarArteHandler({ descricao_arquivo: "logo.webp" }, state, client) as { erro: string };
+    expect(result.erro).toBe("arquivo_nao_recebido");
+  });
+
   it("rejeita arquivo sem extensão", async () => {
     const state = createInitialState("5583999990000");
     const result = await registrarArteHandler({ descricao_arquivo: "semextensao" }, state, client) as { erro: string };
