@@ -144,8 +144,8 @@ export async function transferirHumanoHandler(
   }
 
   const temPrevia = (state.previas?.length ?? 0) > 0;
-  const daLia = temPrevia && input.observacao ? semArteAprovada(input.observacao) : input.observacao;
-  const observacao = temPrevia ? comNotaDaPrevia(daLia) : daLia;
+  if (temPrevia && input.observacao) input = { ...input, observacao: semArteAprovada(input.observacao) };
+  const observacao = temPrevia ? comNotaDaPrevia(input.observacao) : input.observacao;
 
   const resumo: ResumoTransferencia = {
     conversaId: state.conversaId,
@@ -186,7 +186,7 @@ export async function transferirHumanoHandler(
       await encaminharParaDesign({
         telefone: state.telefone,
         origem: "LIA",
-        observacao: [input.motivo, daLia].filter(Boolean).join(": "),
+        observacao: [input.motivo, input.observacao].filter(Boolean).join(": "),
         arquivos: state.arquivosRecebidos ?? [],
       });
     } catch (err) {
