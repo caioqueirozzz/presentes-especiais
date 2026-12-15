@@ -6,6 +6,7 @@
 import { conferirPrazos } from "../config.js";
 import { ehFerramenta } from "../tools/nomes.js";
 import { aceitaRaciocinio, TIERS, tierValido } from "../llm/index.js";
+import { MODELO_ROTULO_PADRAO, problemaModeloRotulo } from "../llm/rotulador.js";
 
 /** Texto do aviso de agente suspenso (partida dos processos e verificar:env). */
 export const MSG_SUSPENSO = "agente SUSPENSO (#suspender): ninguém é atendido pela IA até #retomar";
@@ -79,6 +80,15 @@ export function verificarAmbiente(
       aviso("LLM_SERVICE_TIER", `${env.LLM_MODEL} provavelmente não tem flex (a tabela de preços da OpenAI não lista flex para a família gpt-4)`);
     }
   } else if (tier) ok("LLM_SERVICE_TIER", tier);
+  const rotulo = (env.LLM_MODEL_ROTULO ?? "").trim();
+  const problemaRotulo = problemaModeloRotulo(rotulo);
+  if (problemaRotulo) erro("LLM_MODEL_ROTULO", problemaRotulo);
+  else if (rotulo && rotulo !== MODELO_ROTULO_PADRAO) {
+    aviso(
+      "LLM_MODEL_ROTULO",
+      `${rotulo}: o catálogo foi rotulado com ${MODELO_ROTULO_PADRAO} e só os produtos novos sairão com este modelo; compare a busca antes de trocar`
+    );
+  }
 
   // API da loja
   const modo = (env.BRINDEME_MODE ?? "").trim();

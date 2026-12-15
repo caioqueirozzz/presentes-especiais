@@ -30,6 +30,8 @@ export const config = {
   llmApi: process.env.LLM_API ?? "chat",
   /** service_tier da OpenAI (flex = metade do preço, sem garantia de capacidade); vazio = não vai no body. */
   llmServiceTier: process.env.LLM_SERVICE_TIER ?? "",
+  /** Modelo do rotulador de tipo do catálogo e do classificador de arte; vazio = gpt-4o-mini. */
+  llmModelRotulo: process.env.LLM_MODEL_ROTULO ?? "",
   assistantName: process.env.ASSISTANT_NAME ?? "Lia",
   storeName: process.env.STORE_NAME ?? "Presentes Especiais",
 

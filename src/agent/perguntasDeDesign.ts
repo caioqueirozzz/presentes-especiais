@@ -1,6 +1,6 @@
 import { config } from "../config.js";
 import OpenAI from "openai";
-import { MODELO_ROTULO, type ClienteRotulo } from "../llm/rotulador.js";
+import { ajustesDoModelo, modeloRotulo, type ClienteRotulo } from "../llm/rotulador.js";
 import { mensagensDoPedido, type ConversationState } from "./state.js";
 
 /** Abaixo disso o pedido ainda está pouco apurado (o score de quem está respondendo já é 40 ou mais). */
@@ -42,17 +42,17 @@ Diga se o cliente quer a peça com uma arte própria dele (logo, logomarca, marc
 Responda false quando ele diz que não tem ou ainda não tem a arte, pede para a loja criar a arte, ou quando a palavra não fala de arte ("tamanho uniforme", "preciso logo").
 Responda SÓ com JSON: {"tem_arte": true} ou {"tem_arte": false}`;
 
-/** Uma chamada curta ao gpt-4o-mini; erra com JSON fora do formato. */
-export async function classificarComModelo(cliente: ClienteRotulo, mensagens: string[]): Promise<boolean> {
+/** Uma chamada curta ao modelo do rotulador (LLM_MODEL_ROTULO); erra com JSON fora do formato. */
+export async function classificarComModelo(cliente: ClienteRotulo, mensagens: string[], modelo = modeloRotulo()): Promise<boolean> {
   const resposta = await cliente.chat.completions.create({
-    model: MODELO_ROTULO,
+    model: modelo,
     messages: [
       { role: "system", content: PROMPT_ARTE },
       { role: "user", content: mensagens.map((m, i) => `${i + 1}. ${m}`).join("\n") },
     ],
     response_format: { type: "json_object" },
     max_completion_tokens: 20,
-    temperature: 0,
+    ...ajustesDoModelo(modelo, 0),
   });
   const lido = JSON.parse(resposta.choices[0]?.message.content ?? "") as { tem_arte?: unknown };
   if (typeof lido.tem_arte !== "boolean") throw new Error("classificação de arte sem tem_arte");
