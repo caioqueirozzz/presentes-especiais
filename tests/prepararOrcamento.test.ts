@@ -108,8 +108,10 @@ describe("prepararOrcamento", () => {
   });
 
   it("prazo desejado e personalização vão para a ficha", async () => {
+    vi.useFakeTimers({ now: new Date("2026-12-01T12:00:00-03:00"), toFake: ["Date"] }); // 10/12 ainda no futuro
     await prepararOrcamentoHandler({ ...validInput, prazo_desejado: "até 10/12", personalizacao: "tem arte, 2 cores" }, state, client);
     expect(state.fichaPedido?.resumo).toMatchObject({ prazo_desejado: "até 10/12", personalizacao: "tem arte, 2 cores" });
+    vi.useRealTimers();
   });
 
   it("id do produto e só uma cor cobre a quantidade: usa essa cor, sem perguntar (loop do dogfooding de 09/11)", async () => {
@@ -232,6 +234,7 @@ describe("transferir_humano com orcamento_para_emitir (R5: o agente estima, pess
   });
 
   it("depois da confirmação, transfere com a ficha e limpa a pendência", async () => {
+    vi.useFakeTimers({ now: new Date("2026-12-01T12:00:00-03:00"), toFake: ["Date"] }); // 10/12 ainda no futuro
     await prepararOrcamentoHandler({ ...validInput, prazo_desejado: "até 10/12" }, state, client);
     addMessage(state, "user", "pode enviar");
     const r = await enviar();
@@ -243,6 +246,7 @@ describe("transferir_humano com orcamento_para_emitir (R5: o agente estima, pess
     });
     expect(state.modo).toBe("humano");
     expect(state.fichaPedido).toBeUndefined();
+    vi.useRealTimers();
   });
 
   it("preparar de novo a mesma ficha no turno da confirmação não apaga a confirmação (eval 05, 25/10)", async () => {
