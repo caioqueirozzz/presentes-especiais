@@ -45,6 +45,21 @@ export const MENSAGEM_ORCAMENTO_PARA_EMITIR =
 export const PREVIA_ILUSTRATIVA_CLIENTE = "A prévia que você viu é ilustrativa: a arte final passa pela nossa equipe de design antes da produção.";
 export const PREVIA_ILUSTRATIVA_ATENDENTE = "Prévia enviada ao cliente é ilustrativa: a arte final ainda passa pelo design.";
 
+/** O cliente só viu a prévia: "arte aprovada" na observação faria a equipe tratá-la como arte final. */
+function semArteAprovada(observacao: string): string {
+  const previa = (arte: string) => (arte[0] === "A" ? "Prévia" : "prévia");
+  return observacao
+    .replace(/\b(arte)(?: final)?((?: (?:já|foi|está|tá|ficou))*) (aprovada)\b/gi, (_t, arte: string, meio: string, fim: string) => `${previa(arte)}${meio} ${fim}`)
+    .replace(/\b(aprovou (?:a|essa|esta)) (arte)(?: final)?\b/gi, (_t, antes: string, arte: string) => `${antes} ${previa(arte)}`);
+}
+
+/** A nota vai dentro da observação porque é só ela que o CRM mostra. */
+function comNotaDaPrevia(observacao?: string): string {
+  const texto = observacao?.trim();
+  if (!texto) return PREVIA_ILUSTRATIVA_ATENDENTE;
+  return `${/[.!?]$/.test(texto) ? texto : `${texto}.`} ${PREVIA_ILUSTRATIVA_ATENDENTE}`;
+}
+
 export const MENSAGEM_TRANSFERENCIA =
   "Vou te conectar com um atendente agora. Em instantes alguém da nossa equipe entrará em contato! 😊";
 
@@ -128,18 +143,22 @@ export async function transferirHumanoHandler(
     adminResponsavel = { id: "desconhecido", name: "Equipe", email: "", phone: "" };
   }
 
+  const temPrevia = (state.previas?.length ?? 0) > 0;
+  const daLia = temPrevia && input.observacao ? semArteAprovada(input.observacao) : input.observacao;
+  const observacao = temPrevia ? comNotaDaPrevia(daLia) : daLia;
+
   const resumo: ResumoTransferencia = {
     conversaId: state.conversaId,
     telefone_cliente: maskPhone(state.telefone),
     cliente: state.cliente,
     motivo: input.motivo,
     prioridade: input.prioridade,
-    observacao: input.observacao,
+    observacao,
     produtos_discutidos: state.produtosDiscutidos,
     produtos_nomes: nomesDosProdutos(state),
     ...(state.fichaPedido ? { ficha_pedido: state.fichaPedido.resumo } : {}),
     artes_registradas: state.artes.map((a) => a.arquivo),
-    ...(state.previas?.length ? { previa_enviada: true } : {}),
+    ...(temPrevia ? { previa_enviada: true } : {}),
     necessidade: state.necessidade,
     ultimas_mensagens: ultimasMensagens(state),
     responsavel: {
@@ -153,7 +172,7 @@ export async function transferirHumanoHandler(
   state.ultimaTransferencia = {
     motivo: input.motivo,
     prioridade: input.prioridade,
-    ...(input.observacao ? { observacao: input.observacao } : {}),
+    ...(observacao ? { observacao } : {}),
     em: resumo.transferido_em,
   };
   if (input.motivo === "orcamento_para_emitir" && state.fichaPedido) {
@@ -167,7 +186,7 @@ export async function transferirHumanoHandler(
       await encaminharParaDesign({
         telefone: state.telefone,
         origem: "LIA",
-        observacao: [input.motivo, input.observacao].filter(Boolean).join(": "),
+        observacao: [input.motivo, daLia].filter(Boolean).join(": "),
         arquivos: state.arquivosRecebidos ?? [],
       });
     } catch (err) {
