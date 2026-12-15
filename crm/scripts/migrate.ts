@@ -23,7 +23,7 @@ if (url.startsWith("pglite:")) {
     const applied = await runMigrations({
       query: async (text, params) => (await client.query(text, params)).rows,
       exec: (text) => client.query(text),
-    });
+    }, { trava: true });
     console.log(applied.length ? `Aplicadas: ${applied.join(", ")}` : "Banco já está atualizado.");
   } finally {
     await client.end();

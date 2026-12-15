@@ -50,6 +50,15 @@ async function pgDriver(url: string): Promise<Driver> {
   pg.types.setTypeParser(1700, (v) => Number(v));
   pg.types.setTypeParser(20, (v) => Number(v));
   const pool: Pool = new pg.Pool({ connectionString: url, max: 5, idleTimeoutMillis: 30_000 });
+  if (process.env.MIGRAR_NA_PARTIDA === "1") {
+    const client = await pool.connect();
+    try {
+      const aplicadas = await runMigrations({ query: async (t, p) => (await client.query(t, p)).rows, exec: (t) => client.query(t) }, { trava: true });
+      if (aplicadas.length) console.log(`Migrations aplicadas na partida: ${aplicadas.join(", ")}`);
+    } finally {
+      client.release();
+    }
+  }
   return {
     async query<T>(text: string, params: unknown[] = []) {
       return (await pool.query(text, params)).rows as T[];
@@ -105,8 +114,10 @@ interface MigrationTarget {
 
 const MIGRATIONS_DIR = join(process.cwd(), "db", "migrations");
 
-/** Aplica, em ordem, os arquivos de db/migrations ainda não aplicados. Devolve os nomes aplicados. */
-export async function runMigrations(target: MigrationTarget): Promise<string[]> {
+/** Chave do advisory lock das migrations: dois processos que sobem juntos não aplicam o mesmo arquivo. */
+const TRAVA_MIGRATIONS = 20261214;
+
+async function aplicarPendentes(target: MigrationTarget): Promise<string[]> {
   await target.exec(
     "CREATE TABLE IF NOT EXISTS schema_migrations (name TEXT PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW())"
   );
@@ -120,4 +131,23 @@ export async function runMigrations(target: MigrationTarget): Promise<string[]> 
     applied.push(file);
   }
   return applied;
+}
+
+/**
+ * Aplica, em ordem, os arquivos de db/migrations ainda não aplicados. Devolve os nomes aplicados.
+ * Com `trava` (Postgres de verdade, alvo numa conexão só), tudo roda numa transação com advisory lock: quem chega
+ * depois espera, e uma falha desfaz o lote inteiro. A trava é da transação para valer também atrás do pooler do Neon.
+ */
+export async function runMigrations(target: MigrationTarget, opcoes: { trava?: boolean } = {}): Promise<string[]> {
+  if (!opcoes.trava) return aplicarPendentes(target);
+  await target.exec("BEGIN");
+  try {
+    await target.query("SELECT pg_advisory_xact_lock($1)", [TRAVA_MIGRATIONS]);
+    const applied = await aplicarPendentes(target);
+    await target.exec("COMMIT");
+    return applied;
+  } catch (err) {
+    await target.exec("ROLLBACK").catch(() => {});
+    throw err;
+  }
 }
