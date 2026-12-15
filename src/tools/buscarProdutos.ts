@@ -6,7 +6,7 @@ import { FileOccasionTagStore, rotuloDaOcasiao, type OccasionTagStore } from "..
 import { recomendar, type Ajuste, type Recomendacao } from "../catalogo/recomendar.js";
 import type { MotivoInelegivel } from "../catalogo/oferta.js";
 import { cotou, guardarCotacoes, type Cotacao } from "../catalogo/cotacao.js";
-import { montarCartao } from "./cartao.js";
+import { montarCartao, palavrasDoModelo } from "./cartao.js";
 import { arredondar } from "../integrations/brindeme/mappers.js";
 import { MotorSemantico } from "../catalogo/semantica.js";
 import { iniciarNovoPedidoHandler } from "./iniciarNovoPedido.js";
@@ -67,6 +67,17 @@ export function setMotorSemantico(motor: MotorSemantico | null): void {
 async function getIndice(): Promise<IndiceCatalogo> {
   if (indiceCarregado) return indiceCarregado;
   return recarregarIndice();
+}
+/**
+ * Algum produto do catálogo traz todas as palavras do modelo no nome, nas cores ou na descrição. A IA só vê até 3 produtos:
+ * sem isto, "não encontrei caneta azul entre as opções" viraria "não temos" com centenas no catálogo.
+ */
+export async function catalogoTemModelo(modelo: string): Promise<boolean> {
+  const palavras = palavrasDoModelo(modelo);
+  return (await getIndice()).produtos.some((p) => {
+    const doProduto = new Set(palavrasDoModelo([p.nome, ...p.subprodutos.map((s) => s.cor), p.descricao].join(" ")));
+    return palavras.every((x) => doProduto.has(x));
+  });
 }
 function getTags(): OccasionTagStore {
   if (!tagsPadrao) tagsPadrao = new FileOccasionTagStore();

@@ -3,6 +3,7 @@
  * condição para mais unidades. Sem SKU e sem mínimo. O preço vem só da cotação exata do site.
  */
 import { cotou, type Cotacao, type ResultadoCotacao } from "../catalogo/cotacao.js";
+import { tokenizar } from "../busca/texto.js";
 import type { ItemResposta } from "../contrato/esquemas.js";
 import { formatarParaWhatsApp } from "../contrato/texto.js";
 import { reais } from "./prepararOrcamento.js";
@@ -126,9 +127,57 @@ export function itensDosCartoes(cartoes: Cartao[]): ItemResposta[] {
   return cartoes.map((c) => (urlDeImagem(c.imagem_url) ? { imagem_url: c.imagem_url, legenda: c.legenda } : c.legenda));
 }
 
-/** Com cartão no turno o texto é fixo: o modelo vazava jargão ("cartões enviados") e listava o produto (dogfooding de 09/11). */
-export function textoDosCartoes(quantos: number, saudacao?: string): string {
-  const frase = quantos === 1 ? "Separei esta opção para você. Te agrada?" : "Separei estas opções para você. Qual te agrada?";
+/** "Não encontramos camisa polo entre as opções" → "camisa polo". Só o que é dito da loja: "não tenho certeza" fica fora. */
+const DIZ_QUE_NAO_TEM =
+  /\bn[ãa]o\s+(?:temos|trabalhamos\s+com|encontrei|encontramos|achei|achamos)\s+(?:(?:o|a|os|as|um|uma|nenhum|nenhuma)\s+)?([^.,;:!?()\n]{3,80})/i;
+const FIM_DO_MODELO = /\s+(?:entre|mas|por[ée]m|no momento|no cat[áa]logo|no nosso|nas op[çc][õo]es|em estoque|dispon[íi]ve(?:l|is)|para)\s.*$|\s+(?:no momento|no cat[áa]logo|em estoque|dispon[íi]ve(?:l|is))$/i;
+const NAO_E_MODELO = /\d|\b(?:prazo|pre[çc]o|valor|estoque|unidade|quantidade|informa[çc]|cart[ãa]o|cart[õo]es|op[çc][ãa]o|op[çc][õo]es)/i;
+
+/** Palavras para comparar o modelo pedido com o catálogo, sem plural nem gênero: "canecas vermelhas" casa com a cor Vermelho. */
+export const palavrasDoModelo = (texto: string): string[] =>
+  tokenizar(texto).map((p) =>
+    p.length > 3
+      ? p
+          .replace(/([uo])is$/, "$1l") // azuis → azul
+          .replace(/(?:is|il|el)$/, "l") // infantis e infantil; portáteis e portátil
+          .replace(/[ao]$/, "")
+      : p
+  );
+
+/** Mesma palavra com uma letra a mais, a menos ou trocada: o site escreve "Dray Fit". */
+function quaseIgual(a: string, b: string): boolean {
+  if (a === b) return true;
+  if (Math.min(a.length, b.length) < 3 || Math.abs(a.length - b.length) > 1) return false;
+  let i = 0;
+  while (i < a.length && a[i] === b[i]) i++;
+  const [x, y] = [a.slice(i), b.slice(i)];
+  return x.slice(1) === y.slice(1) || x.slice(1) === y || x === y.slice(1);
+}
+
+/**
+ * O modelo específico que a loja não tem, tirado da resposta da IA: a frase fixa dos cartões a apagava, e a camisa dry
+ * fit saía como se fosse a polo pedida. Só vale se o cliente pediu aquilo e se os cartões não trazem. A IA só viu os
+ * produtos mostrados: quem chama ainda confere o catálogo inteiro (catalogoTemModelo).
+ */
+export function modeloQueNaoTemos(texto: string, doCliente: string, cartoes: Cartao[]): string | undefined {
+  const modelo = texto.match(DIZ_QUE_NAO_TEM)?.[1].replace(FIM_DO_MODELO, "").trim();
+  if (!modelo || NAO_E_MODELO.test(modelo)) return undefined;
+  const palavras = palavrasDoModelo(modelo);
+  const pedidas = new Set(palavrasDoModelo(doCliente));
+  if (!palavras.length || !palavras.every((p) => pedidas.has(p))) return undefined;
+  // O que distingue o modelo é o complemento ("dry fit"): o objeto varia entre camisa e camiseta
+  const distintivas = palavras.length > 1 ? palavras.slice(1) : palavras;
+  const nosCartoes = cartoes.flatMap((c) => palavrasDoModelo(c.legenda));
+  return distintivas.every((p) => nosCartoes.some((n) => quaseIgual(p, n))) ? undefined : modelo;
+}
+
+/**
+ * Com cartão no turno o texto é fixo: o modelo vazava jargão ("cartões enviados") e listava o produto (dogfooding de 09/11).
+ * `naoTemos`: o modelo pedido que a loja não tem, dito antes da alternativa.
+ */
+export function textoDosCartoes(quantos: number, saudacao?: string, naoTemos?: string): string {
+  const oferta = quantos === 1 ? "eparei esta opção para você. Te agrada?" : "eparei estas opções para você. Qual te agrada?";
+  const frase = naoTemos ? `Não temos ${naoTemos}, mas s${oferta}` : `S${oferta}`;
   return saudacao ? `${saudacao} ${frase}` : frase;
 }
 

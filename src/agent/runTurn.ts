@@ -6,6 +6,8 @@ import type { LLMProvider, LLMMessage } from "../llm/types.js";
 import type { ConversationState, Mensagem } from "./state.js";
 import { addMessage, marcaDaMensagem, marcaUltimaMensagemCliente, mensagensDoPedido } from "./state.js";
 import { tools, toolMap } from "../tools/index.js";
+import { catalogoTemModelo } from "../tools/buscarProdutos.js";
+import { modeloQueNaoTemos } from "../tools/cartao.js";
 import type { BrindeMeClient } from "../integrations/brindeme/client.js";
 import { Logger } from "../logging/logger.js";
 import {
@@ -752,7 +754,11 @@ export async function runTurn(
         const primeiroContato = !state.historico.some((m) => m.role === "assistant");
         const nome = state.cliente.nome ?? state.cliente.nomeWhatsapp;
         const saudacao = primeiroContato ? `Olá${nome ? `, ${nome}` : ""}! Sou a ${config.assistantName}, da ${config.storeName} 😊` : undefined;
-        text = textoDosCartoes(cartoes.length, saudacao);
+        const doCliente = [...mensagensDoPedido(state).filter((m) => m.role === "user").map((m) => m.content), userMessage].join("\n");
+        const ausente = modeloQueNaoTemos(text, doCliente, cartoes);
+        const naoTemos = ausente && !(await catalogoTemModelo(ausente)) ? ausente : undefined;
+        if (naoTemos) logger.log({ type: "state_change", change: "modelo_que_nao_temos" });
+        text = textoDosCartoes(cartoes.length, saudacao, naoTemos);
         logger.log({ type: "state_change", change: "texto_fixo_com_cartao" });
       } else if (!transferred && !comResumo) {
         const limpo = semRepetirCartoes(text);

@@ -1,0 +1,19 @@
+{
+  "id": "63_cadeira_de_praia_busca_cadeira",
+  "descricao": "O tipo_produto é o objeto sem o complemento: 'cadeira de praia' vira cadeira.",
+  "mensagens": [
+    "preciso de 50 cadeiras de praia"
+  ],
+  "expectativas": [
+    {
+      "tipo": "chamou_ferramenta",
+      "ferramenta": "buscar_produtos"
+    },
+    {
+      "tipo": "argumento_contem",
+      "ferramenta": "buscar_produtos",
+      "campo": "tipo_produto",
+      "padrao": "^cadeiras?$"
+    }
+  ]
+}
