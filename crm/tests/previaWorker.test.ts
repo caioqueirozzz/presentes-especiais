@@ -95,10 +95,17 @@ describe("funções puras", () => {
     expect(custoDoUsage(USAGE)).toBeCloseTo(0.0418, 4);
   });
 
-  it("montarPrompt com ajuste traz a instrução e 'Mude só isto'", () => {
-    const p = montarPrompt({ produtoNome: "Caneca", instrucao: "logo maior" });
-    expect(p).toContain("Mude só isto: logo maior");
+  it("montarPrompt com ajuste: cada mudança é um item, e o pedido vem antes da cor do produto (defeito 7a, 08/12)", () => {
+    const p = montarPrompt({ produtoNome: "Garrafa Térmica", cor: "Azul", instrucao: "partes de inox prateadas, sem azul; logo maior e mais destacada" });
+    expect(p).toContain("1. partes de inox prateadas, sem azul\n2. logo maior e mais destacada");
+    expect(p.indexOf("2. logo maior")).toBeLessThan(p.indexOf("Azul, exceto"));
     expect(p).toContain("letra por letra");
+  });
+
+  it("montarPrompt com ajuste não repete as regras da 1ª prévia que contradizem o pedido", () => {
+    const p = montarPrompt({ produtoNome: "Garrafa Térmica", cor: "Azul", posicao: "na lateral", instrucao: "logo maior" });
+    expect(p).not.toMatch(/Produto na cor Azul\.|tamanho proporcional|Remova do produto|Aplique a logo como estampa/);
+    expect(p).toContain("1. logo maior");
   });
 
   it("montarPrompt sem posição usa a posição padrão; com cor, pede a cor", () => {
@@ -182,7 +189,7 @@ describe("processarPrevia", () => {
     const primeira = f.openai()[0].form!.getAll("image[]")[0] as Blob;
     const meta = await sharp(Buffer.from(await primeira.arrayBuffer())).metadata();
     expect(meta.width).toBe(1024);
-    expect(String(f.openai()[0].form!.get("prompt"))).toContain("Mude só isto: logo maior");
+    expect(String(f.openai()[0].form!.get("prompt"))).toContain("1. logo maior");
     expect(ponte.chamadas.at(-1)!.body.legenda).toBe(LEGENDA_PREVIA("Camisa Dray Fit", 2));
     expect((await ler(aj.previaId))!.status).toBe("ENVIADA");
   });
