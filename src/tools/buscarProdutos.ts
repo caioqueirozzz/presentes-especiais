@@ -19,7 +19,7 @@ export const buscarProdutosSchema = z.object({
     .string()
     .optional()
     .describe(
-      "O tipo de produto que o cliente nomeou, no singular (camiseta, caneca, caneta). Omita se ele não nomeou um tipo (ex.: 'algo para professores')."
+      "O objeto que o cliente nomeou, no singular e sem o complemento: 'cadeira de praia' → cadeira, 'camisa polo' → camisa, 'caneca de porcelana' → caneca, 'boné trucker' → boné. Preencha sempre que ele nomear um objeto; omita só se não nomeou (ex.: 'algo para professores')."
     ),
   quantidade: z
     .number()
@@ -189,7 +189,7 @@ function formatar(r: Recomendacao, input: BuscarProdutosInput, state: Conversati
         ajustes_sugeridos: r.ajustes,
         instrucao_ao_agente: soEstoque(r.eliminadosPor)
           ? "Diga que não tem no estoque para essa quantidade. Ofereça o ajuste de ajustes_sugeridos, se houver, e o atendimento humano para confirmar a disponibilidade (transferir_humano com motivo outro se ele aceitar). Não cite produto que não esteja em ajustes_sugeridos."
-          : "Explique ao cliente, em uma frase, o que não fechou (quantidade, estoque ou valor). Se houver ajustes_sugeridos, ofereça o mais próximo e, se ele aceitar, chame buscar_produtos de novo com os novos números. Não cite produto que não esteja em ajustes_sugeridos.",
+          : "Explique ao cliente, em uma frase, o que não fechou (quantidade, estoque ou valor). Se o cliente pediu um modelo específico (ex.: camisa polo) e o produto do ajuste é outro modelo, diga primeiro que não temos esse modelo e ofereça o do ajuste como alternativa. Se houver ajustes_sugeridos, ofereça o mais próximo e, se ele aceitar, chame buscar_produtos de novo com os novos números. Ajuste valor_com_equipe: o produto atende a quantidade, mas o valor para ela a equipe confirma; se o cliente quiser esse produto, transfira (transferir_humano com motivo outro). Não cite produto que não esteja em ajustes_sugeridos.",
       };
     }
 

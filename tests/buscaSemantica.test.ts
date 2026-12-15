@@ -427,11 +427,21 @@ describe("piso absoluto e margem relativa (calibração, spec §8)", () => {
     expect(notas.size).toBe(0);
   });
 
-  it("consulta que é nome de tipo vira o tipo; perto mas abaixo de 0,85 não (SP-10 de 01/12)", () => {
-    // 28° → 0,883 ("camisa" → camiseta, medido 0,881); 38° → 0,788 ("placa de carro" → placa, medido 0,785)
+  it("consulta que é nome de tipo vira o tipo; abaixo de 0,75 não (SP-10 de 01/12; piso medido em 94 consultas em 03/12)", () => {
+    // 28° → 0,883 ("camisa" → camiseta); 40° → 0,766 ("camisa polo" → camiseta, medido 0,757); 42° → 0,743 ("mochila executiva", 0,737)
     const soCamiseta = retratoDe({ camisa: "camiseta" }, { camiseta: 0 });
     expect(tipoDaConsulta(soCamiseta, noAngulo(28))).toBe("camiseta");
-    expect(tipoDaConsulta(soCamiseta, noAngulo(38))).toBeNull();
+    expect(tipoDaConsulta(soCamiseta, noAngulo(40))).toBe("camiseta");
+    expect(tipoDaConsulta(soCamiseta, noAngulo(42))).toBeNull();
+  });
+
+  it("o 2º tipo colado no 1º (folga < 0,05) não filtra: 'almofada de pescoço' dava almofada 0,778 × almofada de pescoco 0,758", () => {
+    const dois = retratoDe({ a: "almofada", b: "almofada de pescoco" }, { almofada: 0, "almofada de pescoco": 3 });
+    // consulta a 39°: almofada de pescoco 0,819 × almofada 0,777 → folga 0,042
+    expect(tipoDaConsulta(dois, noAngulo(39))).toBeNull();
+    // com o vizinho longe a mesma nota filtra
+    const longe = retratoDe({ a: "almofada", b: "almofada de pescoco" }, { almofada: 90, "almofada de pescoco": 3 });
+    expect(tipoDaConsulta(longe, noAngulo(39))).toBe("almofada de pescoco");
   });
 
   it("um tipo vetorizado que nenhum produto usa não define a régua", () => {

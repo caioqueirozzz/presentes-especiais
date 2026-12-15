@@ -374,6 +374,17 @@ describe("recomendar — sem resultado: explica e propõe o ajuste mais próximo
     expect(verificados).toBeGreaterThanOrEqual(3);
   });
 
+  it("sem faixa de preço para a quantidade → propõe o produto com o valor a confirmar pela equipe (camisa polo de 03/12)", async () => {
+    const p = [produto({ id: "dray", nome: "Camisa Dray Fit", min: 10, subprodutos: [sub("dray-bc", "Branca", 500, [[10, 30, 42.41]])] })];
+    const { buscar } = await montar(p);
+    const r = await buscar({ consulta: "camisa", quantidade: 40 });
+    if (r.tipo !== "nenhum") throw new Error("esperava nenhum");
+    expect(r.eliminadosPor.sem_faixa_de_preco).toBe(1);
+    expect(r.ajustes).toEqual([
+      { tipo: "valor_com_equipe", produto_id: "dray", nome: "Camisa Dray Fit", quantidade: 40, cor: "Branca", subproduto_id: "dray-bc" },
+    ]);
+  });
+
   it("explica o que não fechou", async () => {
     const { buscar } = await montar();
     const r = await buscar({ consulta: "caneca", quantidade: 20 });
