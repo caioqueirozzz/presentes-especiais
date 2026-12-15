@@ -19,8 +19,19 @@ Suíte inteira, 1 rodada, 65 cenários (62 e 63 são novos):
 | `main` | 49 |
 | PR #68 | 45 |
 | Esta branch, só com a correção 1 | 50 |
+| Esta branch, final | 47 |
 
-A suíte inteira **não foi repetida depois da correção 2**; ela entrou nas 3 rodadas abaixo.
+A contagem de uma rodada oscila: o que vale é a repetição. Na versão final, 31, 50, 55, 56 e 61 falharam só nela; repetidos 3 vezes, ficaram iguais ou melhores que a `main`. O código novo agiu em 4 dos 65 cenários (44, 45, 46 e 62).
+
+| Cenário (3 rodadas) | `main` | Final |
+|---|---|---|
+| 31_orcamento_estoque_de_uma_cor | 3/3 | 3/3 |
+| 50_pergunta_de_design_uma_vez | 3/3 | 3/3 |
+| 55_resposta_com_referencia_vai_ao_design | 2/3 | 3/3 |
+| 56_resposta_com_logo_registra_arte | 1/3 | 2/3 |
+| 61_previa_elogio_nao_ajusta | 3/3 | 3/3 |
+
+**Conclusão: sem queda em relação à `main`.**
 
 3 rodadas nos cenários de foco e nos que oscilaram (esta branch já com as duas correções):
 
@@ -47,10 +58,11 @@ A suíte inteira **não foi repetida depois da correção 2**; ela entrou nas 3 
 - 05, 17, 28 e 46 já falhavam antes do #66.
 
 - 04, 08, 09, 17, 26, 39, 40, 45, 46 e 59 falharam nas quatro versões: não vêm desta mudança. O 09 e o 26 são críticos. O 59 pede `PREVIA_AJUSTE=1`, que não foi ligado.
-- 47 passou antes do #66 e falhou nas outras três, com uma rodada só: **falta repetir**.
-- PR #68: 34, 54 e 56 falharam só nele, com uma rodada só. **Repetir antes do merge do #68.**
+- 47: com a data corrigida, 1/3 antes do #66, 1/3 na `main` e 1/3 na final. É instável, não caiu.
+- Nove cenários diziam "pra 15/12" e venceram no dia dos testes: a data agora é calculada (`{{em_30_dias}}`). As suítes inteiras acima rodaram com a data antiga.
+- PR #68: 34, 54 e 56 falharam nele na rodada única. O 56 também oscila na `main` (1/3); **repetir 34 e 54 antes do merge do #68.**
 
-Custo estimado: até US$ 1,41.
+Custo estimado: cerca de US$ 1,80.
 
 ## Falta
 
