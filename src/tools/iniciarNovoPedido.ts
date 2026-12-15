@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { guardarDadosDitos } from "../agent/dadosDoCliente.js";
 import { mensagensDoPedido, type ConversationState } from "../agent/state.js";
 import type { BrindeMeClient } from "../integrations/brindeme/client.js";
 import { arquivosDaUltimaMensagem } from "./registrarArte.js";
@@ -69,6 +70,8 @@ export async function iniciarNovoPedidoHandler(input: IniciarNovoPedidoInput, st
     ].slice(-5);
   }
 
+  // As mensagens do pedido que fecha saem da janela do modelo: o que o cliente disse de si fica em `cliente`
+  guardarDadosDitos(state, mensagensDoPedido(state));
   state.necessidade = {};
   state.produtosDiscutidos = [];
   state.ultimasOpcoes = undefined;
