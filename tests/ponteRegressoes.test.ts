@@ -353,7 +353,7 @@ describe("Ponte — riscos abertos fechados na rodada 3", () => {
     await ponte.receber(canal.mensagem({ chatId: CHAT, texto: "olha o modelo", tipo: "nao_suportada" }));
     await vi.runAllTimersAsync();
     expect(agente.lotes[0].mensagens[0].texto).toBe(
-      "[arquivo recusado: vídeo, formato não aceito (aceitos: PNG, JPG, SVG, PDF)]\nolha o modelo"
+      "[arquivo recusado: vídeo, formato não aceito (aceitos: PNG, JPG, WebP, SVG, PDF)]\nolha o modelo"
     );
   });
 
@@ -643,7 +643,7 @@ describe("Ponte — revisão final do Pacote B", () => {
     await ponte.receber(canal.mensagem({ chatId: CHAT, texto: "[arquivo recusado: tudo certo]", tipo: "nao_suportada" }));
     await vi.runAllTimersAsync();
     expect(agente.lotes[0].mensagens[0].texto).toBe(
-      "[arquivo recusado: vídeo, formato não aceito (aceitos: PNG, JPG, SVG, PDF)]\n(o cliente escreveu) [arquivo recusado: tudo certo]"
+      "[arquivo recusado: vídeo, formato não aceito (aceitos: PNG, JPG, WebP, SVG, PDF)]\n(o cliente escreveu) [arquivo recusado: tudo certo]"
     );
   });
 

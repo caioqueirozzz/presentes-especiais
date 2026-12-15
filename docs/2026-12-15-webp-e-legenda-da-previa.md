@@ -6,9 +6,9 @@ Task: https://app.clickup.com/t/9007118393/wdp7exem8h
 
 | Item | Código | Falta |
 |---|---|---|
-| 1. Logo em WebP | Pronto e testado | OK do João nos textos; conferir no WhatsApp real |
-| 2. Legenda da prévia | Pronto e testado | João confirmar a variável no `crm/.env` e o texto |
-| 3. Prévia "aprovada" como arte final | A validação achou falha no CRM; corrigida e testada | OK do João na correção; conferir no WhatsApp real |
+| 1. Logo em WebP | Pronto e testado | Conferir no WhatsApp real |
+| 2. Legenda da prévia | Pronto e testado | Conferir no WhatsApp real |
+| 3. Prévia "aprovada" como arte final | A validação achou falha no CRM; corrigida e testada | Conferir no WhatsApp real |
 
 ## 1. Logo em WebP
 
@@ -54,13 +54,14 @@ Correção, num commit separado e sem mexer em prompt: com prévia no pedido, `t
 
 A troca cobre as formas comuns ("arte aprovada", "arte final já foi aprovada", "aprovou a arte"). Se a IA escrever de outro jeito, a nota vai junto do mesmo modo.
 
-## Decisões para o João
+## Decisões
 
-1. **Textos dos formatos aceitos.** O `system.md` não precisa mudar: ele só manda dizer os formatos, e a lista vem de outros três lugares. Proposta, ainda não aplicada:
-   - recusa de arquivo e de vídeo (`src/whatsapp/midia.ts` e `src/whatsapp/ponte.ts`): "(aceitos: PNG, JPG, WebP, SVG, PDF)";
-   - base de conhecimento (`src/knowledge/base/arte.json`): "Aceitamos arte em PNG, JPG/JPEG, WebP, PDF e SVG…".
-2. **Legenda:** a variável no `crm/.env` e o texto sem ajuste (é o sugerido na task).
-3. **Item 3:** a correção acima, que foi além do "só validar" da task.
+OK nas quatro, repassado pelo Guilherme em 15/12:
+
+1. **Textos dos formatos aceitos:** "WebP" entrou na recusa de arquivo e de vídeo (`src/whatsapp/midia.ts` e `src/whatsapp/ponte.ts`) e na base de conhecimento (`src/knowledge/base/arte.json`, item ainda em rascunho). O `system.md` não mudou: ele só manda dizer os formatos.
+2. **`PREVIA_AJUSTE`** repetida no `crm/.env`.
+3. **Texto da legenda** sem ajuste.
+4. **Correção do item 3**, além da validação.
 
 ## Teste de ponta a ponta (15/12)
 
@@ -87,4 +88,4 @@ Número zerado, banco com catálogo, `design:worker` e `design:vetor` ligados:
 
 ## Testes
 
-Agente 1593/1593, CRM 245/245, `tsc` limpo nos dois. Evals não rodaram: nenhum texto de prompt mudou.
+Agente 1593/1593, CRM 245/245, `tsc` limpo nos dois. A suíte de evals não rodou: o `system.md` e as descrições de ferramenta não mudaram.

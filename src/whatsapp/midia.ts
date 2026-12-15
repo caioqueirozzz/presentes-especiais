@@ -46,7 +46,7 @@ export function salvarMidia(dirBase: string, telefone: string, id: string, midia
   const idSeguro = id.replace(/[^A-Za-z0-9_-]/g, "_").slice(-60);
   // O nome vem do remetente e vai para o marcador [ARQUIVO recebido: …]: sem colchete nem quebra de linha não forja outro marcador
   const nome = midia.nome?.replace(/[[\]\r\n]/g, " ").trim() ||`arquivo-${idSeguro.slice(-8)}${ext ? `.${ext}` : ""}`;
-  if (!ext) return { ok: false, nome, motivo: `formato ${mime} não aceito (aceitos: PNG, JPG, SVG, PDF)` };
+  if (!ext) return { ok: false, nome, motivo: `formato ${mime} não aceito (aceitos: PNG, JPG, WebP, SVG, PDF)` };
 
   const dados = Buffer.from(midia.base64, "base64");
   if (dados.length === 0) return { ok: false, nome, motivo: "arquivo vazio" };

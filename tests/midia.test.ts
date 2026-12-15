@@ -82,7 +82,7 @@ describe("salvarMidia", () => {
 
   it("recusa formato fora da lista sem gravar nada", () => {
     const r = salvarMidia(dir, "5583999990000", "x1", { mime: "video/mp4", base64: PNG, nome: "video.mp4" });
-    expect(r).toEqual({ ok: false, nome: "video.mp4", motivo: "formato video/mp4 não aceito (aceitos: PNG, JPG, SVG, PDF)" });
+    expect(r).toEqual({ ok: false, nome: "video.mp4", motivo: "formato video/mp4 não aceito (aceitos: PNG, JPG, WebP, SVG, PDF)" });
     expect(existsSync(join(dir, "5583999990000"))).toBe(false);
   });
 
