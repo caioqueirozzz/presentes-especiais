@@ -5,7 +5,7 @@ import type {
   ResponseCreateParamsNonStreaming,
   ResponseInputItem,
 } from "openai/resources/responses/responses";
-import type { LLMContentBlock, LLMMessage, LLMProvider, LLMResponse, LLMTool } from "./types.js";
+import { semVazios, type LLMContentBlock, type LLMMessage, type LLMProvider, type LLMResponse, type LLMTool } from "./types.js";
 
 export interface ClienteResponses {
   responses: {
@@ -85,7 +85,14 @@ function deResponses(r: Response): LLMResponse {
     id: r.id,
     stop_reason: temFerramenta ? "tool_use" : cortado ? "max_tokens" : "end_turn",
     content,
-    usage: { input_tokens: r.usage?.input_tokens ?? 0, output_tokens: r.usage?.output_tokens ?? 0 },
+    usage: semVazios({
+      input_tokens: r.usage?.input_tokens ?? 0,
+      output_tokens: r.usage?.output_tokens ?? 0,
+      cached_tokens: r.usage?.input_tokens_details?.cached_tokens,
+      reasoning_tokens: r.usage?.output_tokens_details?.reasoning_tokens,
+    }),
+    ...semVazios({ model: r.model, service_tier: r.service_tier ?? undefined }),
+    ...(cortado ? { cortada: true } : {}),
   };
 }
 

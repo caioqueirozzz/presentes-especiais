@@ -5,7 +5,7 @@ import type {
   ChatCompletionCreateParamsNonStreaming,
   ChatCompletionMessageParam,
 } from "openai/resources/chat/completions";
-import type { LLMContentBlock, LLMMessage, LLMProvider, LLMResponse, LLMTool } from "./types.js";
+import { semVazios, type LLMContentBlock, type LLMMessage, type LLMProvider, type LLMResponse, type LLMTool } from "./types.js";
 
 /** Só o que o adaptador usa do SDK: permite testar a tradução sem rede. */
 export interface ClienteOpenAI {
@@ -80,11 +80,19 @@ function deOpenAI(resposta: ChatCompletion): LLMResponse {
     content.push({ type: "tool_use", id: chamada.id, name: chamada.function.name, input: lerArgumentos(chamada.function.arguments) });
   }
   const temFerramenta = content.some((b) => b.type === "tool_use");
+  const cortada = escolha?.finish_reason === "length";
   return {
     id: resposta.id,
-    stop_reason: temFerramenta ? "tool_use" : escolha?.finish_reason === "length" ? "max_tokens" : "end_turn",
+    stop_reason: temFerramenta ? "tool_use" : cortada ? "max_tokens" : "end_turn",
     content,
-    usage: { input_tokens: resposta.usage?.prompt_tokens ?? 0, output_tokens: resposta.usage?.completion_tokens ?? 0 },
+    usage: semVazios({
+      input_tokens: resposta.usage?.prompt_tokens ?? 0,
+      output_tokens: resposta.usage?.completion_tokens ?? 0,
+      cached_tokens: resposta.usage?.prompt_tokens_details?.cached_tokens,
+      reasoning_tokens: resposta.usage?.completion_tokens_details?.reasoning_tokens,
+    }),
+    ...semVazios({ model: resposta.model, service_tier: resposta.service_tier ?? undefined }),
+    ...(cortada ? { cortada } : {}),
   };
 }
 

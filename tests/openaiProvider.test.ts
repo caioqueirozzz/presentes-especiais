@@ -116,6 +116,7 @@ describe("OpenAIProvider", () => {
       stop_reason: "tool_use",
       content: [{ type: "tool_use", id: "call_9", name: "buscar_produtos", input: { termo: "copo" } }],
       usage: { input_tokens: 120, output_tokens: 30 },
+      model: "modelo-teste",
     });
   });
 
@@ -138,6 +139,31 @@ describe("OpenAIProvider", () => {
     );
     const r = await new OpenAIProvider(cliente).chat({ system: "s", model: "m", tools: [TOOL], messages: [{ role: "user", content: "x" }] });
     expect(r.content).toEqual([{ type: "tool_use", id: "c", name: "buscar_produtos", input: {} }]);
+  });
+});
+
+describe("OpenAIProvider: uso e auditoria da resposta", () => {
+  it("traz cache, raciocínio, modelo e tier que a OpenAI devolveu", async () => {
+    const c = completion({ content: "ok" }, "stop");
+    c.service_tier = "flex";
+    c.usage = {
+      prompt_tokens: 9000, completion_tokens: 200, total_tokens: 9200,
+      prompt_tokens_details: { cached_tokens: 8000 },
+      completion_tokens_details: { reasoning_tokens: 50 },
+    };
+    const r = await new OpenAIProvider(clienteFalso(c).cliente).chat({ system: "s", model: "m", tools: [], messages: [{ role: "user", content: "oi" }] });
+    expect(r.usage).toEqual({ input_tokens: 9000, output_tokens: 200, cached_tokens: 8000, reasoning_tokens: 50 });
+    expect(r).toMatchObject({ model: "modelo-teste", service_tier: "flex" });
+    expect(r.cortada).toBeUndefined();
+  });
+
+  it("corte no limite com chamada de ferramenta continua tool_use, mas marcado como cortado", async () => {
+    const { cliente } = clienteFalso(
+      completion({ tool_calls: [{ id: "c", type: "function", function: { name: "buscar_produtos", arguments: '{"termo": "cop' } }] }, "length")
+    );
+    const r = await new OpenAIProvider(cliente).chat({ system: "s", model: "m", tools: [TOOL], messages: [{ role: "user", content: "x" }] });
+    expect(r.stop_reason).toBe("tool_use");
+    expect(r.cortada).toBe(true);
   });
 });
 
