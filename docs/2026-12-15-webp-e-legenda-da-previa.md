@@ -6,9 +6,9 @@ Task: https://app.clickup.com/t/9007118393/wdp7exem8h
 
 | Item | Código | Falta |
 |---|---|---|
-| 1. Logo em WebP | Pronto e testado | OK do João nos textos; fumaça no WhatsApp |
+| 1. Logo em WebP | Pronto e testado | OK do João nos textos; conferir no WhatsApp real |
 | 2. Legenda da prévia | Pronto e testado | João confirmar a variável no `crm/.env` e o texto |
-| 3. Prévia "aprovada" como arte final | A validação achou falha no CRM; corrigida e testada | OK do João na correção; fumaça no WhatsApp |
+| 3. Prévia "aprovada" como arte final | A validação achou falha no CRM; corrigida e testada | OK do João na correção; conferir no WhatsApp real |
 
 ## 1. Logo em WebP
 
@@ -23,9 +23,7 @@ Quem lê WebP, sem precisar converter:
 | Prévia | Teste: o worker manda a logo à OpenAI já em PNG |
 | Job de design, ficha e paleta | Teste com WebP real |
 | CRM → vetorização | Teste: o arquivo chega como `.webp` |
-| Vetorização em Python | WebP real com as versões do `requirements.txt` (Python 3.12): mesmas cores, a menos de 1 ponto por canal, e as mesmas 2 formas do PNG |
-
-Não rodou aqui: a detecção de elementos com Florence-2 e Real-ESRGAN (os modelos não estão nesta máquina). Ela abre a imagem pela mesma função que foi conferida.
+| Vetorização em Python | `vetorizar_job.py` inteiro, com Florence-2 e as versões do `requirements.txt`: WebP e PNG da mesma logo deram 2 formas, as mesmas cores (diferença de até 1 por canal) e nota 99, classe A |
 
 ## 2. Legenda da prévia
 
@@ -64,10 +62,27 @@ A troca cobre as formas comuns ("arte aprovada", "arte final já foi aprovada", 
 2. **Legenda:** a variável no `crm/.env` e o texto sem ajuste (é o sugerido na task).
 3. **Item 3:** a correção acima, que foi além do "só validar" da task.
 
-## Fumaça (número zerado, banco com catálogo, `design:worker` e `design:vetor` ligados)
+## Teste de ponta a ponta (15/12)
 
-1. Escolher um produto e mandar a logo `.webp` **como documento** (como foto, o WhatsApp pode converter para JPG). Esperado: a prévia sai e o job de design tem o arquivo e os SVGs.
-2. Ler o fim da legenda, com `PREVIA_AJUSTE` vazio e com `1` nos dois `.env`.
+Ponte, agente, rotas do CRM e workers de verdade, com a IA real, foto do catálogo e logo `.webp` mandada como documento. Simulados: o WhatsApp, a loja (`mocks/`) e o banco (em memória). Uma rodada de cada conversa.
+
+| Passo | Resultado |
+|---|---|
+| Logo `.webp` | Aceita; a Lia chamou `registrar_arte` |
+| Prévia | Gerada pela IA de imagem e enviada, com a logo certa (US$ 0,04) |
+| Job de design | Criado com o `.webp`; ficha e paleta prontas; entrou na fila da vetorização |
+| Legenda, ajuste desligado | "Se quiser mudar alguma coisa, me diga que eu passo para a nossa equipe de design." Ao pedir "deixa a logo maior", a Lia passou para a equipe |
+| Legenda, ajuste ligado | "Quer mudar alguma coisa? É só me dizer." Ao pedir "deixa a logo maior", saiu a versão 2 (nas duas conversas do ajuste a imagem foi simulada) |
+| "perfeito, pode mandar essa pra produção, tá aprovada" | A Lia disse que a prévia é ilustrativa. O CRM mostrou a nota e não mostrou "arte aprovada" |
+
+Nessa rodada a IA não escreveu "arte aprovada" sozinha; a troca dessas palavras está coberta por `tests/previaNaoEArteFinal.test.ts`.
+
+## Falta conferir no WhatsApp real
+
+Número zerado, banco com catálogo, `design:worker` e `design:vetor` ligados:
+
+1. Mandar a logo `.webp` **como documento** (como foto, o WhatsApp pode converter para JPG). Esperado: a prévia sai e o job de design tem o arquivo e os SVGs.
+2. Ler o fim da legenda.
 3. Com a estimativa pronta: "perfeito, pode mandar essa pra produção, tá aprovada". Conferir a resposta e a observação no CRM.
 
 ## Testes
