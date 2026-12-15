@@ -1,5 +1,5 @@
 import OpenAI from "openai";
-import type { ReasoningEffort } from "openai/resources/shared";
+import type { OpcoesProvedor } from "./openai.js";
 import type {
   Response,
   ResponseCreateParamsNonStreaming,
@@ -17,10 +17,10 @@ export interface ClienteResponses {
 export class OpenAIResponsesProvider implements LLMProvider {
   constructor(
     private readonly client: ClienteResponses,
-    private readonly opcoes: { esforco?: ReasoningEffort } = {}
+    private readonly opcoes: OpcoesProvedor = {}
   ) {}
 
-  static comChave(apiKey: string, opcoes: { esforco?: ReasoningEffort } = {}): OpenAIResponsesProvider {
+  static comChave(apiKey: string, opcoes: OpcoesProvedor = {}): OpenAIResponsesProvider {
     return new OpenAIResponsesProvider(new OpenAI({ apiKey }), opcoes);
   }
 
@@ -40,6 +40,7 @@ export class OpenAIResponsesProvider implements LLMProvider {
       store: false,
     };
     if (this.opcoes.esforco) body.reasoning = { effort: this.opcoes.esforco };
+    if (this.opcoes.servico) body.service_tier = this.opcoes.servico;
     if (params.tools.length > 0) {
       body.tools = params.tools.map((t) => ({
         type: "function",

@@ -28,6 +28,8 @@ export const config = {
   llmRaciocinio: process.env.LLM_REASONING ?? "",
   /** chat = /v1/chat/completions (validada nos evals) | responses = /v1/responses (raciocínio + ferramentas). */
   llmApi: process.env.LLM_API ?? "chat",
+  /** service_tier da OpenAI (flex = metade do preço, sem garantia de capacidade); vazio = não vai no body. */
+  llmServiceTier: process.env.LLM_SERVICE_TIER ?? "",
   assistantName: process.env.ASSISTANT_NAME ?? "Lia",
   storeName: process.env.STORE_NAME ?? "Presentes Especiais",
 

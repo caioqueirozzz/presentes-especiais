@@ -1,5 +1,12 @@
 import OpenAI from "openai";
 import type { ReasoningEffort } from "openai/resources/shared";
+import type { Tier } from "./index.js";
+
+export interface OpcoesProvedor {
+  esforco?: ReasoningEffort;
+  /** service_tier: só vai no body quando LLM_SERVICE_TIER está preenchida. */
+  servico?: Tier;
+}
 import type {
   ChatCompletion,
   ChatCompletionCreateParamsNonStreaming,
@@ -20,10 +27,10 @@ export interface ClienteOpenAI {
 export class OpenAIProvider implements LLMProvider {
   constructor(
     private readonly client: ClienteOpenAI,
-    private readonly opcoes: { esforco?: ReasoningEffort } = {}
+    private readonly opcoes: OpcoesProvedor = {}
   ) {}
 
-  static comChave(apiKey: string, opcoes: { esforco?: ReasoningEffort } = {}): OpenAIProvider {
+  static comChave(apiKey: string, opcoes: OpcoesProvedor = {}): OpenAIProvider {
     return new OpenAIProvider(new OpenAI({ apiKey }), opcoes);
   }
 
@@ -40,6 +47,7 @@ export class OpenAIProvider implements LLMProvider {
       messages: [{ role: "system", content: params.system }, ...params.messages.flatMap(paraOpenAI)],
     };
     if (this.opcoes.esforco) body.reasoning_effort = this.opcoes.esforco;
+    if (this.opcoes.servico) body.service_tier = this.opcoes.servico;
     if (params.tools.length > 0) {
       body.tools = params.tools.map((t) => ({
         type: "function",
