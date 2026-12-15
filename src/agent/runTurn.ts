@@ -1,5 +1,5 @@
 import { readFileSync } from "fs";
-import { semRepetirCartoes, textoDosCartoes, type Cartao } from "../tools/cartao.js";
+import { semRepetirCartoes, temProdutoRedigitado, textoDosCartoes, type Cartao } from "../tools/cartao.js";
 import { join, dirname } from "path";
 import { fileURLToPath } from "url";
 import type { LLMProvider, LLMMessage } from "../llm/types.js";
@@ -20,7 +20,8 @@ import { scoreDoLead } from "../integrations/crm/lead.js";
 import { PEDIU_A_ARTE, PERGUNTA_DE_DESIGN, perguntasDeDesignLiberadas, temSinalDeArte } from "./perguntasDeDesign.js";
 import { arquivosDaUltimaMensagem } from "../tools/registrarArte.js";
 import { encaminharDesignHandler } from "../tools/encaminharDesign.js";
-import { coresPendentes, pedirPreviaNoFimDoTurno } from "./previa.js";
+import { arteParaPrevia, MARCADOR_PREVIA, MARCADOR_PREVIA_FALHOU, pedirPreviaNoFimDoTurno, produtosComPrevia, produtosParaPrevia } from "./previa.js";
+import { prometeBuscar, prometePrevia } from "./promessas.js";
 import { previaAjusteLigada } from "../tools/ajustarPrevia.js";
 import { AVISO_ESTIMATIVA } from "../tools/prepararOrcamento.js";
 import {
@@ -73,6 +74,33 @@ const cobrancaDeEscolha = (mensagem: string) =>
 /** SP-25 de 03/12: no pedido de mudança o modelo imitava a nota da prévia em vez de chamar a ferramenta, e depois prometia a prévia. */
 const COBRANCA_COM_AJUSTE =
   " Se ele pediu mudança na prévia (tamanho, posição, cor da logo), chame ajustar_previa agora; sem a ferramenta, não diga que ajustou nem que vai enviar outra prévia.";
+
+/** "Vou buscar opções" e o turno acabava sem a busca: o cliente ficava esperando (conversa B, defeito 3). */
+const COBRANCA_DE_BUSCA =
+  "[aviso do sistema, não do cliente] Sua resposta diz que vai buscar produtos, mas o turno acaba aqui e nada foi buscado: o cliente ficaria esperando. Chame buscar_produtos agora com o que ele já disse. Se falta um dado sem o qual não dá para buscar, pergunte só ele, sem prometer a busca.";
+/** Opções redigitadas do histórico: tirado o cartão, sobrava "Cores disponíveis: …" sem nome nem foto (08/12). */
+const COBRANCA_DE_OPCOES =
+  "[aviso do sistema, não do cliente] Sua resposta escreveu produtos de memória, e esse texto não vai ao cliente: nome, cores, foto e preço só saem pelos cartões das ferramentas. Se ele pediu produtos, chame buscar_produtos agora (ou detalhar_produto, se é um que já foi mostrado). Se não pediu, responda à última mensagem dele sem listar produto.";
+/** Ajuste de prévia prometido sem ferramenta (SP-25 de 03/12). Só cita ajustar_previa quando ela existe para o modelo. */
+const cobrancaDePrevia = (podeVerOutraCor: boolean) =>
+  `[aviso do sistema, não do cliente] Sua resposta diz que ajustou ou que vai enviar a prévia, mas nenhuma ferramenta foi chamada: nenhuma prévia nova vai sair. Se o cliente pediu mudança na prévia, chame ${previaAjusteLigada() ? "ajustar_previa" : "encaminhar_design com motivo ajuste_de_arte"} agora${podeVerOutraCor ? " (previa_outras_cores, se ele quer ver o produto em outra cor)" : ""}. Se não pediu, responda sem dizer que ajustou nem que vai enviar prévia.`;
+const MENSAGEM_AJUSTE_AO_DESIGN = "Vou passar seu pedido de ajuste para a equipe de design, que vai te chamar por aqui.";
+
+/**
+ * Há prévia a caminho: pedida e ainda não entregue (cada uma que sai, ou falha, deixa um marcador no histórico), ou que o
+ * código vai pedir no fim deste turno (produto do pedido ainda sem prévia com a logo atual).
+ */
+function previaEmProducao(state: ConversationState): boolean {
+  const arte = arteParaPrevia(state);
+  const cor = (c?: string) => (c ?? "").trim().toLowerCase();
+  const jaPedida = (id: string, c?: string) => state.previas?.some((p) => p.arteRef === arte?.arteRef && p.produtoId === id && cor(p.cor) === cor(c));
+  if (arte && produtosParaPrevia(state).some((p) => !jaPedida(p.id, p.cor))) return true;
+  const pedidas = (state.previas ?? []).reduce((n, p) => n + p.pedidas, 0);
+  const concluidas = mensagensDoPedido(state).filter(
+    (m) => m.role === "assistant" && (m.content.startsWith(MARCADOR_PREVIA) || m.content.startsWith(MARCADOR_PREVIA_FALHOU))
+  ).length;
+  return pedidas > concluidas;
+}
 
 /** Foto respondida sem ferramenta (fumaça de 28/11, eval 55): a Lia diz "registrada" e o arquivo não chega a ninguém. */
 /** Só o sucesso trata o arquivo: a recusa da registrar_arte (foto de referência, spec §12) não conta. */
@@ -160,7 +188,7 @@ export function momentoDaConversa(historico: Mensagem[]): "inicio" | "retorno" |
 }
 
 const LINHA_PREVIA =
-  "Se o cliente pedir mudança na prévia que recebeu (logo maior, outra posição, outra cor), chame ajustar_previa com o pedido em uma frase. Troca de produto não é ajuste.";
+  "Se o cliente pedir mudança na prévia que recebeu (logo maior, outra posição, um detalhe do produto), chame ajustar_previa com uma mudança por item. Para ver o produto em outra cor, chame previa_outras_cores. Troca de produto não é ajuste.";
 
 function loadSystemPrompt(state: ConversationState, pedidosDoCliente: PedidoDoCliente[] | null = null): string {
   const template = readFileSync(join(__dir, "prompt/system.md"), "utf-8");
@@ -338,10 +366,10 @@ export async function runTurn(
   if (indisponivel) logger.log({ type: "crm_score_indisponivel" });
   const systemPrompt = loadSystemPrompt(state, pedidosDoCliente);
 
-  // ajustar_previa só com PREVIA_AJUSTE=1, até o A/B (spec da prévia, D8); previa_outras_cores só com cor do pedido sem prévia
-  const temCorPendente = (state.previas?.length ?? 0) > 0 && coresPendentes(state).length > 0;
+  // ajustar_previa só com PREVIA_AJUSTE=1, até o A/B (spec da prévia, D8); previa_outras_cores só com prévia do pedido atual
+  const podeVerOutraCor = produtosComPrevia(state).length > 0;
   const llmTools = tools
-    .filter((t) => (t.name !== "ajustar_previa" || previaAjusteLigada()) && (t.name !== "previa_outras_cores" || temCorPendente))
+    .filter((t) => (t.name !== "ajustar_previa" || previaAjusteLigada()) && (t.name !== "previa_outras_cores" || podeVerOutraCor))
     .map((t) => ({
       name: t.name,
       description: t.description,
@@ -367,6 +395,11 @@ export async function runTurn(
   let cobrouMarcador = false;
   let cobrouTotal = false;
   let cobrouEscolha = false;
+  let cobrouBusca = false;
+  let cobrouOpcoes = false;
+  let cobrouPrevia = false;
+  /** Uma ferramenta tratou o pedido sobre a prévia: ajuste pedido, outras cores pedidas ou caso com o designer. */
+  let previaTratada = false;
   let arquivoTratado = false;
   /** O resumo do orçamento pediu "pode enviar?": um "sim" à pergunta de design viraria a confirmação. */
   let pediuConfirmacao = false;
@@ -530,6 +563,7 @@ export async function runTurn(
           if (o?.status === "encaminhado" && typeof o.mensagem === "string") ajusteEncaminhado = o.mensagem;
         }
         if (toolName === "previa_outras_cores" && (output as { status?: unknown } | null)?.status === "previas_pedidas") outrasCoresNoTurno = true;
+        if (["ajuste_pedido", "encaminhado", "previas_pedidas"].includes(String((output as { status?: unknown } | null)?.status))) previaTratada = true;
 
         // Contagem centralizada de falhas de infraestrutura. Antes cada tool
         // engolia o erro internamente e o contador nunca subia, então a regra
@@ -666,6 +700,7 @@ export async function runTurn(
           logger.log({ type: "state_change", change: "marcador_interno_cobrado" });
           messages.push({ role: "assistant", content: response.content });
           const lembraAjuste = previaAjusteLigada() && (state.previas?.length ?? 0) > 0 && !toolsCalled.some((t) => t.name === "ajustar_previa");
+          if (lembraAjuste) cobrouPrevia = true; // a cobrança é a mesma: insistindo na promessa, vai ao designer
           messages.push({ role: "user", content: COBRANCA_DE_MARCADOR + (lembraAjuste ? COBRANCA_COM_AJUSTE : "") });
           continue;
         }
@@ -719,6 +754,42 @@ export async function runTurn(
         logger.log({ type: "tool_call", name: "encaminhar_design", input, output: o, duration_ms: 0 });
         if (o.status === "encaminhado") text = o.mensagem;
         else transferenciaPendente = "outro";
+      }
+
+      if (!transferred && !transferenciaPendente && semTratar.length === 0) {
+        const chamou = (...nomes: string[]) => toolsCalled.some((t) => nomes.includes(t.name));
+        if (state.previas?.length && !previaTratada && prometePrevia(text, userMessage, previaEmProducao(state))) {
+          logger.log({ type: "state_change", change: cobrouPrevia ? "previa_prometida_ao_design" : "previa_prometida_sem_ferramenta" });
+          if (!cobrouPrevia) {
+            cobrouPrevia = true;
+            messages.push({ role: "assistant", content: response.content });
+            messages.push({ role: "user", content: cobrancaDePrevia(podeVerOutraCor) });
+            continue;
+          }
+          const input = { motivo: "ajuste_de_arte" as const, observacao: `Pedido de ajuste na prévia: ${userMessage}`.slice(0, 500) };
+          toolsCalled.push({ name: "encaminhar_design", inputSummary: JSON.stringify(input).slice(0, 120) });
+          const o = await encaminharDesignHandler(input, state, client);
+          logger.log({ type: "tool_call", name: "encaminhar_design", input, output: o, duration_ms: 0 });
+          if (o.status === "encaminhado") ajusteEncaminhado = MENSAGEM_AJUSTE_AO_DESIGN;
+          else transferenciaPendente = "outro";
+        } else if (cartoes.length === 0 && !falhaDeSistemaVista && !cobrouBusca && prometeBuscar(text)) {
+          cobrouBusca = true;
+          logger.log({ type: "state_change", change: "prometeu_buscar_sem_chamar" });
+          messages.push({ role: "assistant", content: response.content });
+          messages.push({ role: "user", content: COBRANCA_DE_BUSCA });
+          continue;
+        } else if (
+          !cobrouOpcoes &&
+          temProdutoRedigitado(text) &&
+          // Com estas no turno, a lista veio da ferramenta (itens do pedido, resumo, resposta da base), não da memória
+          !chamou("buscar_produtos", "detalhar_produto", "preparar_orcamento", "consultar_pedido", "andamento_pedido", "consultar_conhecimento")
+        ) {
+          cobrouOpcoes = true;
+          logger.log({ type: "state_change", change: "opcoes_redigitadas_sem_busca" });
+          messages.push({ role: "assistant", content: response.content });
+          messages.push({ role: "user", content: COBRANCA_DE_OPCOES });
+          continue;
+        }
       }
 
       if (transferenciaPendente && !transferred) {

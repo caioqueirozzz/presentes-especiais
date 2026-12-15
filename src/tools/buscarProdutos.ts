@@ -9,6 +9,8 @@ import { cotou, guardarCotacoes, type Cotacao } from "../catalogo/cotacao.js";
 import { montarCartao } from "./cartao.js";
 import { arredondar } from "../integrations/brindeme/mappers.js";
 import { MotorSemantico } from "../catalogo/semantica.js";
+import { canonizarTipo } from "../catalogo/tipos.js";
+import { tokenizar } from "../busca/texto.js";
 import { iniciarNovoPedidoHandler } from "./iniciarNovoPedido.js";
 
 export const buscarProdutosSchema = z.object({
@@ -92,10 +94,16 @@ const ROTULO_MOTIVO: Record<MotivoInelegivel, string> = {
 const INSTRUCAO_CARTOES =
   'Os cartões (foto, nome, cores, preço e condição para mais unidades) já vão ao cliente antes da sua mensagem. Não copie nem redigite o cartão (nome, cores, preço por unidade, condição, foto). total_se_o_cliente_perguntar: não cite; diga só se ele perguntar o total. Se o cliente já escolheu uma destas opções (pelo nome, pela posição ou por um detalhe que só ela tem), a cor, PF ou PJ e o nome, chame preparar_orcamento agora com o subproduto_id dessa cor (o e-mail pode faltar); faltando algo, peça, nunca invente. Senão, apresente em uma frase e pergunte qual agrada. Cartão com "Valor a confirmar com a equipe": se o cliente quiser fechar esse produto, transfira com transferir_humano.';
 
-function explicar(eliminadosPor: Partial<Record<MotivoInelegivel, number>>): string {
+/** Sem quantidade a regra roda no pedido mínimo: "essa quantidade" seria uma que o cliente não disse (04/12). */
+const ROTULO_NO_MINIMO: Partial<Record<MotivoInelegivel, string>> = {
+  estoque_insuficiente: "sem estoque suficiente em uma única cor para o pedido mínimo",
+  sem_faixa_de_preco: "sem faixa de preço para o pedido mínimo",
+};
+
+function explicar(eliminadosPor: Partial<Record<MotivoInelegivel, number>>, comQuantidade: boolean): string {
   const partes = (Object.keys(ROTULO_MOTIVO) as MotivoInelegivel[])
     .filter((m) => (eliminadosPor[m] ?? 0) > 0)
-    .map((m) => `${eliminadosPor[m]} ${ROTULO_MOTIVO[m]}`);
+    .map((m) => `${eliminadosPor[m]} ${(comQuantidade ? undefined : ROTULO_NO_MINIMO[m]) ?? ROTULO_MOTIVO[m]}`);
   return partes.length ? partes.join("; ") : "Nenhum produto atende aos critérios.";
 }
 
@@ -103,6 +111,30 @@ function soEstoque(eliminadosPor: Partial<Record<MotivoInelegivel, number>>): bo
   const motivos = Object.keys(eliminadosPor);
   return motivos.length > 0 && motivos.every((m) => m === "sem_estoque" || m === "estoque_insuficiente");
 }
+
+/** "brinde", "presente", "produto": não dizem o tipo de nada, todo produto da loja é um (04/12: virou "não trabalhamos com brinde"). */
+const soGenericas = (texto: string) => tokenizar(texto, { semGenericasDeProduto: true }).length === 0;
+
+/** Passado isto o estoque pode ter mudado, e a mesma busca roda de novo. */
+const VALIDADE_SEM_ESTOQUE_MS = 60 * 60 * 1000;
+
+function semEstoqueRecente(state: ConversationState): ConversationState["buscaSemEstoque"] {
+  const b = state.buscaSemEstoque;
+  return b && Date.now() - Date.parse(b.em) < VALIDADE_SEM_ESTOQUE_MS ? b : undefined;
+}
+
+/** A mesma busca que acabou de falhar por estoque: o mesmo tipo ou, sem tipo, a mesma consulta, na mesma quantidade. */
+function repeteSemEstoque(state: ConversationState, input: BuscarProdutosInput): boolean {
+  const antes = semEstoqueRecente(state);
+  if (!antes || antes.quantidade !== input.quantidade) return false;
+  const tipo = canonizarTipo(input.tipo_produto ?? "");
+  if (tipo) return tipo === antes.tipo;
+  const consulta = canonizarTipo(input.consulta);
+  return consulta === antes.consulta || consulta === antes.tipo;
+}
+
+const COMO_BUSCAR_OUTRAS =
+  'chame buscar_produtos sem tipo_produto, com a consulta pelo uso ou pela ocasião (sem nenhum dos dois, "brindes")';
 
 /**
  * Põe os produtos de `ajustes_sugeridos` no estado da conversa, do mesmo jeito
@@ -184,11 +216,11 @@ function formatar(r: Recomendacao, input: BuscarProdutosInput, state: Conversati
       return {
         resultado: "nenhum_produto_encontrado",
         motivo: "regras_nao_fecham",
-        razao: explicar(r.eliminadosPor),
+        razao: explicar(r.eliminadosPor, input.quantidade !== undefined),
         candidatos_relevantes: r.candidatosRelevantes,
         ajustes_sugeridos: r.ajustes,
         instrucao_ao_agente: soEstoque(r.eliminadosPor)
-          ? "Diga que não tem no estoque para essa quantidade. Ofereça o ajuste de ajustes_sugeridos, se houver, e o atendimento humano para confirmar a disponibilidade (transferir_humano com motivo outro se ele aceitar). Não cite produto que não esteja em ajustes_sugeridos."
+          ? `Diga que não tem no estoque${input.quantidade !== undefined ? " para essa quantidade" : " (sem falar em quantidade: o cliente não disse nenhuma)"}. Ofereça o ajuste de ajustes_sugeridos, se houver, e o atendimento humano para confirmar a disponibilidade (transferir_humano com motivo outro se ele aceitar). Não cite produto que não esteja em ajustes_sugeridos. Se o cliente aceitar ver outras opções, ${COMO_BUSCAR_OUTRAS}; não repita esta busca.`
           : "Explique ao cliente, em uma frase, o que não fechou (quantidade, estoque ou valor). Se o cliente pediu um modelo específico (ex.: camisa polo) e o produto do ajuste é outro modelo, diga primeiro que não temos esse modelo e ofereça o do ajuste como alternativa. Se houver ajustes_sugeridos, ofereça o mais próximo e, se ele aceitar, chame buscar_produtos de novo com os novos números. Ajuste valor_com_equipe: o produto atende a quantidade, mas o valor para ela a equipe confirma; se o cliente quiser esse produto, transfira (transferir_humano com motivo outro). Não cite produto que não esteja em ajustes_sugeridos.",
       };
     }
@@ -307,6 +339,19 @@ export async function buscarProdutosHandler(
 
   guardarNecessidade(state, input);
 
+  if (input.tipo_produto !== undefined && soGenericas(input.tipo_produto)) input = { ...input, tipo_produto: undefined };
+  if (repeteSemEstoque(state, input)) {
+    return {
+      resultado: "busca_repetida",
+      razao: "Esta mesma busca acabou de falhar por falta de estoque.",
+      ajustes_sugeridos: [] as Ajuste[],
+      instrucao_ao_agente: `Não repita esta busca. Se o cliente aceitou ver outras opções, ${COMO_BUSCAR_OUTRAS}, agora. Se ele insiste neste produto, diga que está sem estoque e ofereça falar com um atendente (transferir_humano com motivo outro, se ele aceitar).`,
+    };
+  }
+  // O cliente aceitou "outras opções" sem dizer quais: "brindes" não lembra produto nenhum pelo texto e a semântica
+  // devolveria vazio. A busca lexical, sem palavra de conteúdo, considera o catálogo todo.
+  const ampla = semEstoqueRecente(state) !== undefined && !input.tipo_produto && soGenericas(input.consulta);
+
   const recomendacao = await recomendar(
     {
       consulta: input.consulta,
@@ -316,8 +361,15 @@ export async function buscarProdutosHandler(
       orcamentoTotal: input.orcamento_total,
       ocasiao: input.ocasiao,
     },
-    { indice: await getIndice(), tags: getTags(), client, semantica: getSemantica() }
+    { indice: await getIndice(), tags: getTags(), client, semantica: ampla ? undefined : getSemantica() }
   );
+  // Falha da API não diz nada do estoque: o que se sabia antes continua valendo
+  if (recomendacao.tipo !== "falha_api" && recomendacao.tipo !== "indice_vazio") {
+    const faltouEstoque = recomendacao.tipo === "nenhum" && recomendacao.motivo === "regras_nao_fecham" && soEstoque(recomendacao.eliminadosPor);
+    state.buscaSemEstoque = faltouEstoque
+      ? { tipo: canonizarTipo(input.tipo_produto ?? ""), consulta: canonizarTipo(input.consulta), quantidade: input.quantidade, em: new Date().toISOString() }
+      : undefined;
+  }
 
   const saida = formatar(recomendacao, input, state);
   if (ignorada === undefined) return saida;

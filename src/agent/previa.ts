@@ -59,9 +59,25 @@ function jaPedida(state: ConversationState, arteRef: string, id: string, cor?: s
 /** Uma prévia por produto, na 1ª cor citada; as outras cores do mesmo produto só quando o cliente pede (previa_outras_cores). */
 export function produtosParaPrevia(state: ConversationState): Produto[] {
   const pedidas = state.coresPedidasNaPrevia ?? [];
-  return produtosDoPedido(state).flatMap((g) =>
-    g.cores.filter((c, i) => i === 0 || pedidas.some((x) => mesmaCor(x, c))).map((c) => comCor(g, c))
-  );
+  return produtosDoPedido(state).flatMap((g) => [
+    ...g.cores.filter((c, i) => i === 0 || pedidas.some((x) => mesmaCor(x, c))).map((c) => comCor(g, c)),
+    ...extrasDe(state, g).map((c) => comCor(g, c)),
+  ]);
+}
+
+/** Cores fora do pedido que o cliente pediu para ver neste produto. */
+function extrasDe(state: ConversationState, g: { id: string; cores: Array<string | undefined> }): string[] {
+  return (state.coresExtrasNaPrevia ?? []).filter((e) => e.produtoId === g.id && !g.cores.some((c) => mesmaCor(c, e.cor))).map((e) => e.cor);
+}
+
+/** Produtos do pedido que já têm prévia com a logo atual, e as cores já mostradas. */
+export function produtosComPrevia(state: ConversationState): Array<{ id: string; nome: string; vistas: string[] }> {
+  const arte = arteParaPrevia(state);
+  if (!arte) return [];
+  return produtosDoPedido(state).flatMap((g) => {
+    const doPar = (state.previas ?? []).filter((p) => p.arteRef === arte.arteRef && p.produtoId === g.id);
+    return doPar.length ? [{ id: g.id, nome: g.nome, vistas: doPar.flatMap((p) => (p.cor ? [p.cor] : [])) }] : [];
+  });
 }
 
 /** Cores do pedido ainda sem prévia, nos produtos que já têm prévia com a logo atual. */
@@ -87,12 +103,15 @@ function fraseDasPrevias(state: ConversationState, pedidas: Produto[]): string {
       const nome = ps[0].nome;
       const cores = ps.flatMap((p) => (p.cor ? [p.cor] : []));
       const faltam = pendentes.find((x) => x.id === ps[0].id)?.cores ?? [];
-      if (cores.length > 1) return `Vou montar as prévias do produto ${nome} nas cores ${juntar(cores)} e te mando aqui em instantes.${oferta(faltam)}`;
-      if (!faltam.length) return FRASE_PREVIA(nome);
-      return `Vou montar uma prévia com a sua logo no produto ${nome} na cor ${cores[0]} e te mando aqui em instantes.${oferta(faltam)}`;
+      const foraDoPedido = ps.some((p) => state.coresExtrasNaPrevia?.some((e) => e.produtoId === p.id && mesmaCor(e.cor, p.cor)));
+      const fim = `${foraDoPedido ? PEDIDO_IGUAL : ""}${oferta(faltam)}`;
+      if (cores.length > 1) return `Vou montar as prévias do produto ${nome} nas cores ${juntar(cores)} e te mando aqui em instantes.${fim}`;
+      if (!fim) return FRASE_PREVIA(nome);
+      return `Vou montar uma prévia com a sua logo no produto ${nome} na cor ${cores[0]} e te mando aqui em instantes.${fim}`;
     })
     .join(" ");
 }
+const PEDIDO_IGUAL = " É só uma prévia, o pedido continua igual: se quiser incluir ou trocar a cor, me avise.";
 const oferta = (faltam: string[]) => (faltam.length ? ` Se quiser ver nas outras cores (${juntar(faltam)}), é só pedir.` : "");
 
 /** A última arte registrada cujo arquivo chegou pelo WhatsApp em imagem (PDF não dispara). */

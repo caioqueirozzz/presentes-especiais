@@ -105,6 +105,11 @@ export interface ConversationState {
   ultimasOpcoesApos?: string;
   /** Última recusa por escolha_nao_informada: os itens e a mensagem do cliente daquele turno. */
   escolhaRecusada?: { itens: string; mensagem: string };
+  /**
+   * A última busca, quando ela falhou só por estoque: repeti-la daria no mesmo, e "outras opções" vira busca ampla
+   * (conversa de 04/12). Some na busca seguinte que não falhar assim e no pedido novo.
+   */
+  buscaSemEstoque?: { tipo: string; consulta: string; quantidade?: number; em: string };
   /** Os últimos de detalhar_produto, o mais recente primeiro: sem isto o subproduto_id da cor some no turno seguinte. */
   produtosDetalhados?: ProdutoDetalhado[];
   /**
@@ -145,6 +150,8 @@ export interface ConversationState {
   }>;
   /** Cores que o cliente pediu ver na prévia além da 1ª (previa_outras_cores). iniciar_novo_pedido zera. */
   coresPedidasNaPrevia?: string[];
+  /** Cores do produto fora do pedido que o cliente quis ver ("e em verde?"): só geram prévia. iniciar_novo_pedido zera. */
+  coresExtrasNaPrevia?: Array<{ produtoId: string; cor: string }>;
   /** Último veredito do modelo sobre o sinal de arte: vale enquanto o ciclo e os candidatos forem os mesmos. */
   sinalDeArte?: { ciclo: number; candidatos: number; tem: boolean };
   /** Quando o pedido novo em andamento começou: o que veio antes dele é de pedidos anteriores. */

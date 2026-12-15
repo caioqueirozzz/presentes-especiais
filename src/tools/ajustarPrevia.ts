@@ -10,7 +10,9 @@ export const ajustarPreviaSchema = z.object({
     .string()
     .min(3)
     .max(300)
-    .describe("O que o cliente quer mudar na prévia, em uma frase (ex.: logo maior, nas costas, camisa preta)"),
+    .describe(
+      "Tudo o que o cliente pediu para mudar, uma mudança por item, separadas por ';', cada uma dizendo como deve ficar. O que ele dá como motivo também é item: 'queria o inox prateado, e a logo ficaria mais destacada' → 'partes de inox prateadas, sem azul; logo maior e mais destacada'"
+    ),
 });
 
 export type AjustarPreviaInput = z.infer<typeof ajustarPreviaSchema>;
