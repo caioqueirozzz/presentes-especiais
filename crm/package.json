@@ -13,7 +13,8 @@
     "db:seed": "tsx --env-file-if-exists=.env scripts/seed.ts",
     "admin:criar": "tsx --env-file-if-exists=.env scripts/criarAdmin.ts",
     "sync:agente": "tsx --env-file-if-exists=.env scripts/syncAgente.ts",
-    "design:worker": "tsx --env-file-if-exists=.env scripts/designWorker.ts"
+    "design:worker": "tsx --env-file-if-exists=.env scripts/designWorker.ts",
+    "design:vetor": "tsx --env-file-if-exists=.env scripts/vetorWorker.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1169.0",

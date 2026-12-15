@@ -87,11 +87,15 @@ function condicao(comPreco: Array<{ cotacao: Cotacao }>): string {
 const urlDeImagem = (u: string | null): u is string => !!u && /^https?:\/\//i.test(u) && URL.canParse(u);
 
 /** Tópico ou linha com rótulo de campo do cartão: "- **Preço:** a confirmar", "• *Camisa*", "1. Camisa — R$ 42,41". */
-const ROTULO_DO_CARTAO = /^\s*(?:(?:[-•·*]|\d+[.)])\s*)?\**\s*(?:cor(?:es)?|quantidade|pre[çc]o[^:\n]*|valor[^:\n]*|condi[çc][ãa]o[^:\n]*|a partir de[^:\n]*)\s*\**\s*:/i;
+const ROTULO_DO_CARTAO = /^\s*(?:(?:[-•·*]|\d+[.)])\s*)?\**\s*(?:cor(?:es)?|imagens?|fotos?|quantidade|pre[çc]o[^:\n]*|valor[^:\n]*|condi[çc][ãa]o[^:\n]*|a partir de[^:\n]*)\s*\**\s*:/i;
 const TOPICO_DE_PRODUTO = /^\s*(?:[-•·]|\d+[.)])\s*(?:\*{1,2}[^*\n]+\*{1,2}\s*:?\s*$|.*R\$)/;
 /** Linhas da legenda copiadas do histórico: título sozinho em negrito e o preço "R$ X/un". */
 const LINHA_DE_LEGENDA = /^\s*\*{1,2}[^*\n]+\*{1,2}\s*$|\/un\b/i;
 export const SO_PERGUNTA = "Qual dessas opções te agrada?";
+/** Foto em markdown ("- ![Imagem 1](url)"): o WhatsApp não mostra e sobrava o tópico vazio (SP-28 de 03/12). */
+const IMAGEM_MARKDOWN = /^\s*(?:[-•·*]|\d+[.)])?\s*!\[[^\]\n]*\]\([^)\n]*\)\s*$/;
+/** Título markdown ("### Valor:") ou rótulo sozinho em negrito ("**Valor:**"). */
+const TITULO = /^\s*(?:#{1,6}\s+.+|\*{1,2}[^*\n]+:\s*\*{1,2})\s*$/;
 
 /**
  * O modelo redigita o cartão mesmo proibido pelo prompt, e sem o preço inventa "a confirmar" (dogfooding de 09/11).
@@ -100,9 +104,17 @@ export const SO_PERGUNTA = "Qual dessas opções te agrada?";
 export function semRepetirCartoes(texto: string): string {
   // Resposta vazia é falha do modelo e tem tratamento próprio: não vira pergunta.
   if (!texto.trim()) return texto;
-  const limpo = texto
-    .split("\n")
-    .filter((l) => !ROTULO_DO_CARTAO.test(l) && !TOPICO_DE_PRODUTO.test(l) && !LINHA_DE_LEGENDA.test(l))
+  const linhas = texto.split("\n");
+  const sai = linhas.map((l) => ROTULO_DO_CARTAO.test(l) || TOPICO_DE_PRODUTO.test(l) || LINHA_DE_LEGENDA.test(l) || IMAGEM_MARKDOWN.test(l));
+  // Título cujas linhas embaixo saíram todas ficava sozinho ("### Valor:" vazio, fumaça de 30/11)
+  linhas.forEach((l, i) => {
+    if (!TITULO.test(l)) return;
+    let fim = i + 1;
+    while (fim < linhas.length && linhas[fim].trim() && !TITULO.test(linhas[fim])) fim++;
+    if (fim > i + 1 && sai.slice(i + 1, fim).every(Boolean)) sai[i] = true;
+  });
+  const limpo = linhas
+    .filter((_, i) => !sai[i])
     .join("\n")
     .replace(/\n{3,}/g, "\n\n")
     .trim();

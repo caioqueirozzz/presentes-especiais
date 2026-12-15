@@ -20,7 +20,7 @@ describe("iniciar_novo_pedido e a arte do turno", () => {
     ];
     addMessage(state, "user", "[ARQUIVO recebido: arquivo-E295BC94.jpg (image/jpeg, 5 KB)]" + "\n" + "quero essa logo gravada em 50 canecas");
 
-    const r = (await iniciarNovoPedidoHandler({ o_que_procura: "50 canecas com logo" }, state, client)) as { status: string };
+    const r = (await iniciarNovoPedidoHandler({}, state, client)) as { status: string };
     expect(r.status).toBe("novo_pedido_iniciado");
     expect(state.artes.map((a) => a.ref)).toEqual(["arte-nova"]);
   });

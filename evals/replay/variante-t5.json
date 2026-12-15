@@ -1,0 +1,10 @@
+[
+  {
+    "de": "Se o cliente pediu orçamento e já disse produto, cor e quantidade **e** os dados do orçamento (PF ou PJ, nome e e-mail, no estado ou na conversa), não pergunte: chame `preparar_orcamento` na mesma resposta. Faltando algum desses dados, peça o que falta (veja \"Dados a coletar\"); nunca invente nome nem e-mail.",
+    "para": "Quando o cliente escolhe o produto e já se sabe a cor e a quantidade, chame `preparar_orcamento` na mesma resposta com PF ou PJ e o nome de `cliente` no estado: não pergunte o que já está lá. O e-mail não é preciso para a estimativa: sem ele, chame sem o campo, mostre o resumo e peça o e-mail na mesma mensagem. Só faltando PF ou PJ ou o nome, peça o que falta (veja \"Dados a coletar\"); nunca invente nome nem e-mail."
+  },
+  {
+    "de": "**Orçamento:** PF ou PJ, nome ou empresa, e-mail (o que já estiver em `cliente` não se pergunta de novo; o nome do WhatsApp pode ser usado depois de confirmar: \"Posso colocar o orçamento no nome de Ana Souza?\")",
+    "para": "**Orçamento:** PF ou PJ, nome ou empresa, e-mail (o que já estiver em `cliente` não se pergunta: use, e junto do resumo diga em nome de quem e para qual e-mail vai — \"Vai no nome de Ana Souza, para ana@exemplo.com. Posso enviar ou quer mudar algo?\"; o nome do WhatsApp pode ser usado depois de confirmar: \"Posso colocar o orçamento no nome de Ana Souza?\")"
+  }
+]

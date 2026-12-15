@@ -199,6 +199,21 @@ export class Ponte {
   }
 
   /**
+   * Prévia da logo pedida pelo CRM (worker): sai pelo registro da Lia, então o eco não pausa a IA, e o agente
+   * recebe a nota no histórico. Com atendente na conversa, nada sai.
+   */
+  async enviarComoLia(telefone: string, chatId: string, item: ItemResposta, nota: string): Promise<"enviada" | "atendente" | "falhou"> {
+    const tel = normalizarTelefone(telefone);
+    const comIa = () => this.atendimento.modo(tel) === "ia";
+    if (!comIa()) return "atendente";
+    if (!(await this.envio.paraCliente(tel, chatId, item, comIa, false))) return comIa() ? "falhou" : "atendente";
+    const r = await this.agente.enviarEvento({ tipo: "previa_enviada", telefone: tel, texto: nota });
+    // A imagem já chegou ao cliente: sem a nota, a Lia só não sabe da prévia
+    if (r.tipo !== "ok") this.log({ type: "previa_evento_falhou", telefone: tel, motivo: r.tipo === "falha" ? r.motivo : `http_${r.status}` });
+    return "enviada";
+  }
+
+  /**
    * Repassa a mensagem ao observador antes do Atendimento consumir o registro de saída:
    * é esse registro que diz se a mensagem "minha" foi da IA ou de uma pessoa.
    */

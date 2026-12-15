@@ -84,7 +84,7 @@ Quando o cliente volta para comprar, o lead sai de "Pedido fechado", e sem cuida
 | `crm/src/lib/metrics.ts` | Faturamento soma o pedido atual mais `lead_sales` |
 | `crm/src/app/api/leads/route.ts` | Urgentes primeiro e filtro `urgent=1` |
 | `crm/src/app/api/leads/[id]/route.ts` | Resolver a urgência (`is_urgent: false`) |
-| `crm/src/app/api/integracao/pedidos/route.ts` | Modo `?contexto=1` (sem aviso de atraso) e campos `entregue` e `criado_em` |
+| `crm/src/app/api/integracao/pedidos/route.ts` | Modo `contexto: true` no corpo do POST (sem aviso de atraso; era `?contexto=1` até 30/11) e campos `entregue` e `criado_em` |
 | `crm/src/components/ui.tsx` | Componentes `UrgentBadge` e `CustomerBadges` |
 | `crm/src/components/crm/CrmView.tsx` | Tags na lista e filtro "🚨 Urgentes" |
 | `crm/src/components/crm/LeadPanel.tsx` | Tags, faixa de urgência, faixa com os pedidos em andamento e eventos novos no histórico |

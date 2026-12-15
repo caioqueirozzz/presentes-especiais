@@ -1,0 +1,16 @@
+{
+  "id": "50_pergunta_de_design_uma_vez",
+  "descricao": "Depois de perguntar, o turno seguinte não pergunta de novo",
+  "score_crm": 60,
+  "mensagens": [
+    "oi! sou a Ana, da Escola Aurora. queremos fazer as camisas dos jogos internos com a logo da escola",
+    "gostei dessa! vão ser 80 unidades, pra 15/12",
+    "os tamanhos vão de P a GG"
+  ],
+  "expectativas": [
+    {
+      "tipo": "resposta_nao_contem",
+      "padrao": "identidade visual|(design|arte|foto|imagem|pe[çc]a) de refer[eê]ncia|refer[eê]ncia (de design|visual)|gerad[ao] por IA"
+    }
+  ]
+}

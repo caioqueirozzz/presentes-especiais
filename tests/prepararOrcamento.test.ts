@@ -44,6 +44,14 @@ describe("prepararOrcamento", () => {
     expect(r).toMatchObject({ status: "estimativa_pronta", resumo: { itens: [{ subproduto_id: "sub-001-preto", cor: "Preto" }] } });
   });
 
+  it("produto sem variação de cor: a cor citada (parte do nome) não trava (teste real de 03/12: 'brim preto')", async () => {
+    const original = await client.getProduct("prod-001");
+    const unico = { ...original, subproducts: [{ ...original.subproducts.find((x) => x.id === "sub-001-branco")!, color: "" }] };
+    vi.spyOn(client, "getProduct").mockResolvedValue(unico);
+    const r = await prepararOrcamentoHandler({ ...validInput, itens: [{ subproduto_id: "sub-001-branco", cor: "Preto", quantidade: 50 }] }, state, client);
+    expect(r).toMatchObject({ status: "estimativa_pronta", resumo: { itens: [{ subproduto_id: "sub-001-branco" }] } });
+  });
+
   it("cor que o produto não tem: erro com as cores disponíveis, sem orçamento", async () => {
     const r = await prepararOrcamentoHandler({ ...validInput, itens: [{ subproduto_id: "sub-001-branco", cor: "Roxo", quantidade: 50 }] }, state, client);
     expect(r).toMatchObject({ erro: "cor_nao_encontrada", cores_disponiveis: ["Branco", "Preto"] });
@@ -100,8 +108,10 @@ describe("prepararOrcamento", () => {
   });
 
   it("prazo desejado e personalização vão para a ficha", async () => {
+    vi.useFakeTimers({ now: new Date("2026-12-01T12:00:00-03:00"), toFake: ["Date"] }); // 10/12 ainda no futuro
     await prepararOrcamentoHandler({ ...validInput, prazo_desejado: "até 10/12", personalizacao: "tem arte, 2 cores" }, state, client);
     expect(state.fichaPedido?.resumo).toMatchObject({ prazo_desejado: "até 10/12", personalizacao: "tem arte, 2 cores" });
+    vi.useRealTimers();
   });
 
   it("id do produto e só uma cor cobre a quantidade: usa essa cor, sem perguntar (loop do dogfooding de 09/11)", async () => {
@@ -224,6 +234,7 @@ describe("transferir_humano com orcamento_para_emitir (R5: o agente estima, pess
   });
 
   it("depois da confirmação, transfere com a ficha e limpa a pendência", async () => {
+    vi.useFakeTimers({ now: new Date("2026-12-01T12:00:00-03:00"), toFake: ["Date"] }); // 10/12 ainda no futuro
     await prepararOrcamentoHandler({ ...validInput, prazo_desejado: "até 10/12" }, state, client);
     addMessage(state, "user", "pode enviar");
     const r = await enviar();
@@ -235,6 +246,7 @@ describe("transferir_humano com orcamento_para_emitir (R5: o agente estima, pess
     });
     expect(state.modo).toBe("humano");
     expect(state.fichaPedido).toBeUndefined();
+    vi.useRealTimers();
   });
 
   it("preparar de novo a mesma ficha no turno da confirmação não apaga a confirmação (eval 05, 25/10)", async () => {
@@ -260,10 +272,12 @@ describe("transferir_humano com orcamento_para_emitir (R5: o agente estima, pess
   });
 
   it("a ficha que vai à equipe é a que o cliente viu, não a reescrita pelo modelo (prazo 20/11 virou 2023-11-20)", async () => {
+    vi.useFakeTimers({ now: new Date("2026-11-01T12:00:00-03:00"), toFake: ["Date"] }); // 20/11 ainda no futuro
     await prepararOrcamentoHandler({ ...validInput, prazo_desejado: "20/11" }, state, client);
     addMessage(state, "user", "pode enviar");
     await prepararOrcamentoHandler({ ...validInput, prazo_desejado: "2023-11-20" }, state, client);
     expect(state.fichaPedido?.resumo.prazo_desejado).toBe("20/11");
+    vi.useRealTimers();
   });
 
   it("ficha diferente no turno da confirmação precisa de confirmação nova", async () => {
@@ -343,4 +357,22 @@ describe("preparar_orcamento com o preço exato do site", () => {
     setSobDemanda(["prod-006"]);
     expect(await prepararOrcamentoHandler(item, state, client)).toMatchObject({ status: "estimativa_pronta" });
   });
+});
+
+describe("prazo que já passou (fumaça de 30/11, passo 6)", () => {
+  const HOJE = new Date("2026-11-30T15:00:00-03:00");
+  beforeEach(() => vi.useFakeTimers({ now: HOJE, toFake: ["Date"] }));
+  afterEach(() => vi.useRealTimers());
+  const preparar = (prazo: string) => {
+    const state = createInitialState("5583999990000");
+    semearMapaSubprodutos(state);
+    return prepararOrcamentoHandler({ ...validInput, prazo_desejado: prazo }, state, new MockBrindeMeClient());
+  };
+
+  for (const prazo of ["20/11", "até 20/11", "pra 29/11/2026", "dia 1/10"]) {
+    it(`"${prazo}": confirma a data com o cliente`, async () => expect(await preparar(prazo)).toMatchObject({ erro: "prazo_no_passado" }));
+  }
+  for (const prazo of ["15/12", "30/11", "15/01", "até 10/01/2027", "fim do ano", "urgente"]) {
+    it(`"${prazo}": segue`, async () => expect(await preparar(prazo)).toMatchObject({ status: "estimativa_pronta" }));
+  }
 });

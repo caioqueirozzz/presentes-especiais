@@ -2,6 +2,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
+import { GET as arquivo } from "@/app/api/design/arquivo/route";
 import { armazem, assinar, chaveSegura, conferirAssinatura, detectarAudio, detectarTipo } from "@/lib/arquivos";
 
 const b = (...x: number[]) => Uint8Array.from(x);
@@ -57,6 +58,14 @@ describe("armazém em disco", () => {
   it("url temporária aponta para a rota assinada", async () => {
     const url = await armazem().urlTemporaria("design/j1/original-1.png");
     expect(url).toMatch(/^\/api\/design\/arquivo\?chave=design%2Fj1%2Foriginal-1\.png&exp=\d+&sig=/);
+  });
+  it("o SVG baixa com o nome pedido, saneado", async () => {
+    const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0"/></svg>');
+    await armazem().salvar("design/j1/svg-1.svg", svg, "image/svg+xml");
+    const url = await armazem().urlTemporaria("design/j1/svg-1.svg", 600, 'AGRONOMÍA "x"\r\nSet-Cookie: a-80.svg');
+    const res = await arquivo(new Request(`http://local${url}`));
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-disposition")).toBe('attachment; filename="AGRONOM_A _x_Set-Cookie_ a-80.svg"');
   });
 });
 

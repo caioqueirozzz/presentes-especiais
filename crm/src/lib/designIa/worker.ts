@@ -11,6 +11,8 @@ type Deps = { fetchFn?: typeof fetch };
 
 const ESPERA_SEGUNDOS = [30, 120]; // depois da 1ª e da 2ª falha
 const MAX_TENTATIVAS = 3;
+// A ficha terminou (com ou sem sucesso): a vetorização entra na fila dela, que não depende da OpenAI
+const PEDIR_VETOR = "vetor_status = 'PENDENTE', vetor_rodada = vetor_rodada + 1, vetor_tentativas = 0, vetor_proxima_tentativa_em = NULL";
 
 export async function pegarProximo(): Promise<JobDaFila | null> {
   return transaction(async (tx) => {
@@ -80,7 +82,7 @@ export async function processarJob(job: JobDaFila, deps: Deps = {}): Promise<Res
     const ficha = { ...r.ficha, paleta, imagem_analisada: r.imagem_analisada };
     const tokens = { input_tokens: r.input_tokens, output_tokens: r.output_tokens };
 
-    const gravou = await comGuarda(job, "ficha = $3::jsonb, briefing = $4, ia_status = 'OK'", [JSON.stringify(ficha), r.ficha.briefing], async (tx) => {
+    const gravou = await comGuarda(job, `ficha = $3::jsonb, briefing = $4, ia_status = 'OK', ${PEDIR_VETOR}`, [JSON.stringify(ficha), r.ficha.briefing], async (tx) => {
       await registrarEvento(tx, job.id, null, "ia_ok", { ...tokens, modelo: r.modelo, ms: Date.now() - inicio });
       await mudarEtapaTx(tx, job.id, "NA_FILA", null);
     });
@@ -92,7 +94,7 @@ export async function processarJob(job: JobDaFila, deps: Deps = {}): Promise<Res
     if (definitiva) console.error(`\n*** design worker: falha definitiva da OpenAI (${motivo}). Confira a OPENAI_API_KEY. ***\n`);
 
     if (definitiva || job.tentativa >= MAX_TENTATIVAS) {
-      const gravou = await comGuarda(job, "ia_status = 'FALHOU'", [], async (tx) => {
+      const gravou = await comGuarda(job, `ia_status = 'FALHOU', ${PEDIR_VETOR}`, [], async (tx) => {
         await registrarEvento(tx, job.id, null, "ia_falhou", { motivo, modelo: modeloIa() });
         await mudarEtapaTx(tx, job.id, "NA_FILA", null);
       });

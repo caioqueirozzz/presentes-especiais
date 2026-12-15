@@ -232,6 +232,31 @@ export function pontuarCatalogo(
   return out;
 }
 
+/** O tipo do catálogo (em uso) mais parecido com a consulta, com o cosseno. */
+export function tipoMaisProximo(retrato: RetratoSemantico, vetorConsulta: Float32Array): { tipo: string; nota: number } | null {
+  const { vetoresTipo, tipos } = retrato;
+  if (!vetoresTipo) return null;
+  const emUso = new Set(tipos.values());
+  let melhor: { tipo: string; nota: number } | null = null;
+  for (const [tipo, linha] of vetoresTipo.linhaDe) {
+    if (!emUso.has(tipo)) continue;
+    const nota = cossenoNaLinha(vetorConsulta, vetoresTipo.matriz, linha, vetoresTipo.dimensao);
+    if (!melhor || nota > melhor.nota) melhor = { tipo, nota };
+  }
+  return melhor;
+}
+
+/**
+ * Consulta que já é o nome de um tipo do catálogo vale como tipo_produto: o modelo omitia o campo e "camisa" trazia
+ * toalha e chaveiro pelo piso de texto (SP-10 de 01/12). Medido em 02/12: tipos de verdade ≥ 0,875 ("camisa" → camiseta
+ * 0,881), o resto ≤ 0,785 ("placa de carro" → placa, "garrafa térmica" → garrafa 0,773).
+ */
+export const PISO_TIPO_DA_CONSULTA = 0.85;
+export function tipoDaConsulta(retrato: RetratoSemantico, vetorConsulta: Float32Array): string | null {
+  const t = tipoMaisProximo(retrato, vetorConsulta);
+  return t && t.nota >= PISO_TIPO_DA_CONSULTA ? t.tipo : null;
+}
+
 /**
  * Produto que a semântica não consegue pontuar e por isso vai ao BM25 (spec §3.6):
  * sem vetor, ou, filtrando por tipo, com um tipo que ainda não foi vetorizado

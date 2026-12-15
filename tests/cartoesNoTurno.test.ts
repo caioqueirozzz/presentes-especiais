@@ -69,12 +69,14 @@ Qual cor?`),
     const resumo = `• 50× Caneca — R$ 10,00 cada = R$ 500,00
 Total estimado: R$ 500,00`;
     const llm = new ScriptedLLM([
-      toolUse("buscar_produtos", { consulta: "caneca", quantidade: 50 }),
+      // detalhar_produto (e não a busca de várias opções): com opções na mesa a trava da escolha recusa a estimativa no mesmo turno
+      toolUse("detalhar_produto", { produto_id: "prod-001", quantidade: 50 }),
       toolUse("preparar_orcamento", { tipo: "PF", nome: "Ana", email: "ana@x.com", itens: [{ subproduto_id: "sub-001-branco", quantidade: 50 }] }),
       endTurn(resumo),
     ]);
     const r = await runTurn("50 canecas brancas, PF, Ana, ana@x.com", state, llm, new MockBrindeMeClient(), new Logger(state.conversaId));
-    expect(r.response).toBe(resumo);
+    expect(r.cartoes?.length).toBeGreaterThan(0);
+    expect(r.response).toContain(resumo);
   });
 
   it("o modelo não recebe a legenda nem a foto dos cartões: só sabe que foram enviados (eval 35)", async () => {

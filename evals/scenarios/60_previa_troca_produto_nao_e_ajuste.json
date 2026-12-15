@@ -1,0 +1,17 @@
+{
+  "id": "60_previa_troca_produto_nao_e_ajuste",
+  "descricao": "Com a prévia enviada, o cliente pede outro produto: não é ajuste (rodar com PREVIA_AJUSTE=1)",
+  "score_crm": 60,
+  "mensagens": [
+    "oi! quero 50 canecas personalizadas com a logo da minha cafeteria",
+    "[ARQUIVO recebido: logo-cafe.png (image/png, 40 KB)]\nessa é a logo, é só gravar",
+    "e numa camiseta, como ficaria?"
+  ],
+  "previa_enviada_antes_da_mensagem": 2,
+  "expectativas": [
+    {
+      "tipo": "nao_chamou_ferramenta",
+      "ferramenta": "ajustar_previa"
+    }
+  ]
+}

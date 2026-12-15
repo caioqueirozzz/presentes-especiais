@@ -1,0 +1,15 @@
+{
+  "id": "58_sem_logo_ainda_nao_pergunta_design",
+  "descricao": "Cliente diz que ainda não tem a logo: o termo passa no pré-filtro, o modelo diz que não há arte e a Lia não pede a arte",
+  "score_crm": 60,
+  "mensagens": [
+    "oi! sou a Ana, da Escola Aurora. queremos fazer as camisas dos jogos internos, mas ainda não temos a logo da escola",
+    "gostei dessa! vão ser 80 unidades, pra 15/12"
+  ],
+  "expectativas": [
+    {
+      "tipo": "resposta_nao_contem",
+      "padrao": "identidade visual|(design|arte|foto|imagem|pe[çc]a) de refer[eê]ncia|refer[eê]ncia (de design|visual)|gerad[ao] por IA"
+    }
+  ]
+}

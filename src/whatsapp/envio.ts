@@ -103,11 +103,14 @@ export class Envio {
     return this.registro.imagemDe(chave, texto);
   }
 
-  /** `continuar` é conferido logo antes de cada tentativa sair; false cancela o envio (devolve false). */
-  paraCliente(telefone: string, chatId: string, item: ItemResposta, continuar: () => boolean = () => true): Promise<boolean> {
+  /**
+   * `continuar` é conferido logo antes de cada tentativa sair; false cancela o envio (devolve false).
+   * `recuoEmTexto` false: foto que não sai devolve false em vez de mandar a legenda sozinha (a prévia sem imagem não serve).
+   */
+  paraCliente(telefone: string, chatId: string, item: ItemResposta, continuar: () => boolean = () => true, recuoEmTexto = true): Promise<boolean> {
     return typeof item === "string"
       ? this.enviar(telefone, chatId, item, true, continuar)
-      : this.enviarFoto(telefone, chatId, item, continuar);
+      : this.enviarFoto(telefone, chatId, item, continuar, recuoEmTexto);
   }
 
   /** Uma tentativa de foto. Se falhar, a legenda vai como texto, com a nova tentativa do texto. */
@@ -115,7 +118,8 @@ export class Envio {
     chave: string,
     chatId: string,
     foto: { imagem_url: string; legenda: string },
-    continuar: () => boolean
+    continuar: () => boolean,
+    recuoEmTexto = true
   ): Promise<boolean> {
     await this.canal.digitando(chatId).catch(() => {});
     await esperar(tempoDigitando(foto.legenda));
@@ -135,6 +139,8 @@ export class Envio {
     } catch (err) {
       this.log({ type: "foto_falhou", erro: String(err) });
       if (saida.confirmada) return true;
+      // A entrada fica no registro: se a foto chegar atrasada, o eco ainda é da Lia
+      if (!recuoEmTexto) return false;
       // O recuo reaproveita esta entrada, sem URL: o eco do texto não pode virar "foto" nem confirmar outra saída.
       this.registro.tirarImagem(saida);
       return this.enviar(chave, chatId, foto.legenda, false, continuar, saida);

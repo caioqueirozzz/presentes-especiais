@@ -24,8 +24,10 @@ interface PedidoNoQuadro {
 type Buscar = (telefone: string) => Promise<PedidoNoQuadro[]>;
 
 async function buscarNoCrm(telefone: string): Promise<PedidoNoQuadro[]> {
-  const res = await fetch(`${config.crm.url}/api/integracao/pedidos?telefone=${encodeURIComponent(telefone)}`, {
-    headers: { "x-crm-secret": config.crm.segredo },
+  const res = await fetch(`${config.crm.url}/api/integracao/pedidos`, {
+    method: "POST",
+    headers: { "x-crm-secret": config.crm.segredo, "content-type": "application/json" },
+    body: JSON.stringify({ telefone }),
     signal: AbortSignal.timeout(PRAZO_MS),
   });
   if (!res.ok) throw new Error(`CRM respondeu ${res.status}`);

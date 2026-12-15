@@ -1,5 +1,5 @@
 import { jsonError } from "@/lib/access";
-import { MIME, MIME_AUDIO, armazem, chaveSegura, conferirAssinatura, detectarAudio, detectarTipo } from "@/lib/arquivos";
+import { MIME, MIME_AUDIO, armazem, chaveSegura, conferirAssinatura, detectarAudio, detectarTipo, nomeSeguro } from "@/lib/arquivos";
 
 /**
  * Arquivo do modo disco. Vale só pela assinatura com validade (D9 da spec): quem baixa o mockup
@@ -29,7 +29,7 @@ export async function GET(request: Request) {
     "Accept-Ranges": "bytes",
   };
   // SVG pode carregar script: nunca inline
-  if (tipo === "svg" || tipo === "pdf") headers["Content-Disposition"] = `attachment; filename="${chave.split("/").pop()}"`;
+  if (tipo === "svg" || tipo === "pdf") headers["Content-Disposition"] = `attachment; filename="${nomeSeguro(url.searchParams.get("nome") || chave.split("/").pop()!)}"`;
   if (tipo === "svg") headers["Content-Security-Policy"] = "sandbox";
 
   // O <audio> pede pedaços (Range) para avançar; sem 206 o player não pula. Malformado ou invertido: arquivo inteiro (RFC 9110)

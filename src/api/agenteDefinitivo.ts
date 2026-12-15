@@ -73,7 +73,7 @@ export class AgenteDefinitivo implements Agente {
   }
 
   async processarEvento(evento: Evento): Promise<RespostaEvento> {
-    if (evento.tipo === "devolver" && !this.conversas.has(evento.telefone) && !(await this.deps.repo.existe(evento.telefone))) {
+    if (evento.tipo !== "mensagem_atendente" && !this.conversas.has(evento.telefone) && !(await this.deps.repo.existe(evento.telefone))) {
       throw new ConversaDesconhecidaError();
     }
     const conversa = await this.conversa(evento.telefone);
@@ -89,6 +89,9 @@ export class AgenteDefinitivo implements Agente {
         conversa.idsVistos.push(evento.id);
         turno?.abort(new AtendenteAssumiu());
       }
+    } else if (evento.tipo === "previa_enviada") {
+      // Não muda o modo: a prévia sai pela Lia, e com atendente na conversa o CRM nem envia
+      addMessage(estado, "assistant", evento.texto);
     } else {
       estado.modo = "ia";
       estado.falhasConsecutivas = 0;

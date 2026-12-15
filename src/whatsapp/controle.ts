@@ -3,6 +3,7 @@ import { timingSafeEqual } from "crypto";
 import { z } from "zod";
 import type { ArquivoRecebido } from "../agent/state.js";
 import { encaminharParaDesign } from "../integrations/crm/design.js";
+import { ConjuntoLimitado } from "./fila.js";
 import type { LogPonte } from "./log.js";
 import { validarConfigLia, type ArmazemModoLia } from "./modoLia.js";
 import type { Ponte } from "./ponte.js";
@@ -17,6 +18,8 @@ import type { CanalWwebjs } from "./sessao.js";
  *  POST /enviar             { telefone, texto } → { id } (vale como atendente: a IA pausa na conversa)
  *  POST /devolver           { telefone, nota?, consumidas? } → devolve a conversa à IA; consumidas não chegam a ela
  *  POST /enviar-midia       { telefone, url, legenda } → { id } (foto do mockup; vale como atendente, igual ao /enviar)
+ *  POST /enviar-previa      { telefone, url?, legenda, chave, nota } → { ok } (prévia da logo: sai como a Lia, que não pausa;
+ *                           com atendente na conversa, 409 { erro: "atendente" })
  *  POST /encaminhar-design  { telefone, requested_by? } → { jobId, imagens } (abre o job com os arquivos da conversa)
  *  GET  /lia                modo da Lia (ligada | teste | desligada) e números de teste
  *  POST /lia                { modo, numerosTeste } → grava e passa a valer na hora
@@ -91,6 +94,8 @@ export function tratadorControle(opcoes: OpcoesControle): (req: IncomingMessage,
     id.catch(() => enviosRecentes.delete(chave));
     return id;
   };
+  // Prévia que já saiu fica lembrada além dos 2 min do enviarUmaVez: o worker repete depois do prazo dele
+  const previasEnviadas = new ConjuntoLimitado(2_000);
   return async (req, res) => {
     if (!autorizado(req, segredo)) return responder(res, 401, { erro: "não autorizado" });
     try {
@@ -135,6 +140,36 @@ export function tratadorControle(opcoes: OpcoesControle): (req: IncomingMessage,
         // Fora do registro de saída da Lia de propósito: o eco chega como atendente e a Lia pausa
         const id = await enviarUmaVez(chave, () => canal.enviarImagemParaTelefone(telefone, url, legenda));
         return responder(res, 200, { id });
+      }
+      if (req.method === "POST" && req.url === "/enviar-previa") {
+        const corpo = await lerJson(req);
+        const telefone = typeof corpo.telefone === "string" ? corpo.telefone.replace(/\D/g, "") : "";
+        const url = typeof corpo.url === "string" ? corpo.url : undefined;
+        const legenda = typeof corpo.legenda === "string" ? corpo.legenda.trim() : "";
+        const nota = typeof corpo.nota === "string" ? corpo.nota : "";
+        const chave = typeof corpo.chave === "string" ? corpo.chave.slice(0, 200) : "";
+        if (telefone.length < 10 || (url !== undefined && !urlAceita(url)) || !legenda || legenda.length > 1_000 || !nota || nota.length > 500 || !chave) {
+          return responder(res, 400, { erro: "telefone, chave, legenda (até 1.000), nota (até 500) e url opcional (https ou local)" });
+        }
+        if (canal.situacao().estado !== "CONECTADO") return responder(res, 409, { erro: "O WhatsApp não está conectado." });
+        const item = url ? { imagem_url: url, legenda } : legenda;
+        const chaveEnvio = `previa:${telefone}:${chave}`;
+        if (previasEnviadas.has(chaveEnvio)) return responder(res, 200, { ok: true });
+        try {
+          // Só "enviada" fica na chave: atendente ou falha liberam a nova tentativa do worker
+          await enviarUmaVez(chaveEnvio, async () => {
+            const r = await ponte.enviarComoLia(telefone, await canal.chatIdDoTelefone(telefone), item, nota);
+            if (r !== "enviada") throw new Error(r);
+            previasEnviadas.add(chaveEnvio);
+            return r;
+          });
+          return responder(res, 200, { ok: true });
+        } catch (err) {
+          const motivo = (err as Error).message;
+          if (motivo === "atendente") return responder(res, 409, { erro: "atendente" });
+          if (motivo === "falhou") return responder(res, 502, { erro: "A prévia não saiu pelo WhatsApp." });
+          throw err;
+        }
       }
       if (req.method === "POST" && req.url === "/encaminhar-design") {
         const corpo = await lerJson(req);

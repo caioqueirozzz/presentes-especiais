@@ -55,6 +55,12 @@ export const eventoSchema = z.discriminatedUnion("tipo", [
     telefone,
     nota: z.string().max(500).optional(),
   }),
+  /** A prévia da logo saiu pela ponte (worker do CRM): a Lia precisa saber para entender o "deixa maior" depois. */
+  z.object({
+    tipo: z.literal("previa_enviada"),
+    telefone,
+    texto: z.string().max(500),
+  }),
 ]);
 
 export const respostaEventoSchema = z.object({ modo: modoSchema });

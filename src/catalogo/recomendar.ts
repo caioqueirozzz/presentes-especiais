@@ -36,7 +36,7 @@ import {
   radicaisDasOcasioes,
   type OccasionTagStore,
 } from "./ocasioes.js";
-import { pontuarCatalogo, semNotaSemantica, type MotorSemantico } from "./semantica.js";
+import { pontuarCatalogo, semNotaSemantica, tipoDaConsulta, type MotorSemantico } from "./semantica.js";
 import { logarBuscaDegradada } from "./logBusca.js";
 import { canonizarTipo } from "./tipos.js";
 
@@ -302,6 +302,9 @@ async function candidatosSemanticos(
     }
     vetorTipo = await motor.embedding(tipoPedido);
     if (!vetorTipo) return null;
+  } else if (tipoDaConsulta(retrato, vetorConsulta)) {
+    // A consulta é o nome de um tipo ("camisa"): filtra como se o modelo tivesse mandado tipo_produto.
+    vetorTipo = vetorConsulta;
   }
 
   const pontuacoes = pontuarCatalogo(

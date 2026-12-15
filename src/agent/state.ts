@@ -101,6 +101,10 @@ export interface ConversationState {
   nomesProdutos?: Record<string, string>;
   /** A última lista de buscar_produtos, na ordem mostrada: é a que "a primeira opção" aponta. */
   ultimasOpcoes?: Array<{ id: string; nome: string; cores?: CorDoProduto[] }>;
+  /** Marca da última mensagem do cliente quando a lista foi mostrada: a escolha tem de vir depois dela. */
+  ultimasOpcoesApos?: string;
+  /** Última recusa por escolha_nao_informada: os itens e a mensagem do cliente daquele turno. */
+  escolhaRecusada?: { itens: string; mensagem: string };
   /** Os últimos de detalhar_produto, o mais recente primeiro: sem isto o subproduto_id da cor some no turno seguinte. */
   produtosDetalhados?: ProdutoDetalhado[];
   /**
@@ -125,6 +129,24 @@ export interface ConversationState {
    * ciclo do lead: subiu, o lead volta para prospecção e qualificação. Ausente = 0 (nunca recomeçou).
    */
   ciclo?: number;
+  /** Ciclo (pedido) em que a Lia já fez as perguntas de design. Ausente = ainda não perguntou. */
+  perguntasDesignNoCiclo?: number;
+  /** Prévias pedidas no pedido atual, uma entrada por arte×produto×cor. iniciar_novo_pedido zera. */
+  previas?: Array<{
+    arteRef: string;
+    produtoId: string;
+    produtoNome: string;
+    cor?: string;
+    /** Quantas prévias o CRM aceitou para o par: 1 é a original; o limite é 3. */
+    pedidas: number;
+    /** Id da última prévia no CRM: o ajuste parte dela. */
+    ultimaId: string;
+    escalada?: boolean;
+  }>;
+  /** Cores que o cliente pediu ver na prévia além da 1ª (previa_outras_cores). iniciar_novo_pedido zera. */
+  coresPedidasNaPrevia?: string[];
+  /** Último veredito do modelo sobre o sinal de arte: vale enquanto o ciclo e os candidatos forem os mesmos. */
+  sinalDeArte?: { ciclo: number; candidatos: number; tem: boolean };
   /** Quando o pedido novo em andamento começou: o que veio antes dele é de pedidos anteriores. */
   novoPedidoIniciadoEm?: string;
   /** Resumo dos pedidos anteriores (o que foi apurado antes de cada iniciar_novo_pedido), o mais recente por último. */
@@ -134,6 +156,8 @@ export interface ConversationState {
     quantidade?: number;
     produtos: string[];
     total_estimado?: number;
+    /** Itens da estimativa, sem preço: "igual ao último" detalha de novo para mostrar as fotos e o preço de hoje. */
+    itens?: Array<{ produto_id?: string; subproduto_id: string; nome_produto: string; cor: string; quantidade: number }>;
   }>;
   /**
    * A última transferência para uma pessoa. A pendente some ao concluir o turno; esta fica para o CRM saber o
@@ -165,6 +189,21 @@ export function createInitialState(telefone: string): ConversationState {
   };
 }
 
+/**
+ * O pedido atual: as mensagens a partir da que o abriu (spec do design, §11). Janela do modelo, sinal de arte e
+ * "pedido vazio" leem daqui, para não misturar pedidos. O pedido abre durante o turno, depois de a mensagem que pediu
+ * chegar: o corte recua sobre as mensagens do cliente logo antes da primeira gravada depois da abertura.
+ */
+export function mensagensDoPedido(state: ConversationState): Mensagem[] {
+  const inicio = state.novoPedidoIniciadoEm;
+  if (!inicio) return state.historico;
+  const h = state.historico;
+  let corte = h.findIndex((m) => m.timestamp > inicio);
+  if (corte === -1) corte = h.length;
+  while (corte > 0 && h[corte - 1].role === "user") corte--;
+  return h.slice(corte);
+}
+
 export function addMessage(
   state: ConversationState,
   role: "user" | "assistant",
@@ -181,8 +220,10 @@ export function addMessage(
  */
 export function marcaUltimaMensagemCliente(state: ConversationState): string {
   const m = [...state.historico].reverse().find((x) => x.role === "user");
-  return m ? createHash("sha256").update(m.content.trim()).digest("hex").slice(0, 16) : "";
+  return m ? marcaDaMensagem(m.content) : "";
 }
+
+export const marcaDaMensagem = (conteudo: string) => createHash("sha256").update(conteudo.trim()).digest("hex").slice(0, 16);
 
 /** O fim da conversa para o atendente, no formato que o WhatsApp mostra (o cliente recebeu assim, não em Markdown). */
 export function ultimasMensagens(state: ConversationState): string {

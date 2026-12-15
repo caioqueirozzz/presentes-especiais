@@ -9,3 +9,14 @@ export function integrationAuthorized(request: Request): boolean {
   const b = Buffer.from(given);
   return a.length === b.length && timingSafeEqual(a, b);
 }
+
+/** Telefone da conversa vem no corpo JSON: na URL ele ficaria nos logs de acesso. */
+export async function telefoneDoCorpo(request: Request): Promise<{ telefone: string; corpo: Record<string, unknown> } | null> {
+  const corpo: unknown = await request.json().catch(() => null);
+  if (!corpo || typeof corpo !== "object") return null;
+  const telefone = String((corpo as Record<string, unknown>).telefone ?? "").replace(/\D/g, "");
+  return telefone.length < 10 ? null : { telefone, corpo: corpo as Record<string, unknown> };
+}
+
+/** O lead da conversa: o número exato (onde a ingestão grava), senão a variante com/sem 9. Parâmetros: [phoneVariants(tel), tel]. */
+export const LEAD_DO_TELEFONE = "phone = ANY($1) ORDER BY phone = $2 DESC, created_at DESC, id LIMIT 1";

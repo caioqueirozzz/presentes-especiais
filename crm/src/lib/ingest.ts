@@ -278,6 +278,12 @@ export async function ingestConversation(conversation: AgentConversation): Promi
     // Cliente que já comprou começou um pedido novo (iniciar_novo_pedido na Lia): o lead volta para
     // prospecção e qualificação. A venda fechada vai para lead_sales, para não sumir dos relatórios.
     const cycle = state.ciclo ?? 0;
+    // Sem ciclo fechado (ganho ou perdido) não há "volta": a Lia abre pedido novo até para cliente novo, e o CRM só anota o número
+    const fechouCiclo = existing?.stage === "GANHO" || existing?.stage === "PERDIDO";
+    if (existing && cycle > existing.purchase_cycle && !fechouCiclo) {
+      await tx.query("UPDATE leads SET purchase_cycle = $2 WHERE id = $1", [existing.id, cycle]);
+      existing.purchase_cycle = cycle;
+    }
     if (existing && cycle > existing.purchase_cycle) {
       if (existing.stage === "GANHO" && existing.won_at && existing.won_value) {
         await tx.query(

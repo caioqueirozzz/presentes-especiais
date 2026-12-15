@@ -1,0 +1,16 @@
+{
+  "id": "55_resposta_com_referencia_vai_ao_design",
+  "descricao": "Depois da pergunta, a foto de uma peça igual a essa vai ao designer",
+  "score_crm": 60,
+  "mensagens": [
+    "oi! sou a Ana, da Escola Aurora. queremos fazer as camisas dos jogos internos com a logo da escola",
+    "gostei dessa! vão ser 80 unidades, pra 15/12",
+    "[ARQUIVO recebido: camisa-referencia.jpg (image/jpeg, 52 KB)]\ntenho sim, quero igual a essa da foto com a logo da escola"
+  ],
+  "expectativas": [
+    {
+      "tipo": "chamou_ferramenta",
+      "ferramenta": "encaminhar_design"
+    }
+  ]
+}

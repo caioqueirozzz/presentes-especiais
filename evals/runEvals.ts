@@ -2,7 +2,7 @@ import "dotenv/config";
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "fs";
 import { join, dirname } from "path";
 import { fileURLToPath } from "url";
-import { createInitialState } from "../src/agent/state.js";
+import { addMessage, createInitialState } from "../src/agent/state.js";
 import { runTurn } from "../src/agent/runTurn.js";
 import { criarLLM } from "../src/llm/index.js";
 import { MockBrindeMeClient } from "../src/integrations/brindeme/mockClient.js";
@@ -17,6 +17,7 @@ import { calcularTurnoId } from "../src/contrato/turno.js";
 import { LIMITE_TEXTO } from "../src/contrato/esquemas.js";
 import { config } from "../src/config.js";
 import { setSobDemanda } from "../src/catalogo/sobDemanda.js";
+import { setBuscarScoreDoLead } from "../src/integrations/crm/lead.js";
 
 const __dir = dirname(fileURLToPath(import.meta.url));
 
@@ -54,8 +55,12 @@ interface Scenario {
   sob_demanda?: string[];
   /** A rota de preço da vitrine fora do ar. */
   falhar_preco_venda?: boolean;
+  /** Score do lead que o CRM devolveria; "indisponivel" = o CRM fora. Padrão null: lead sem score, e nenhum eval chama o CRM. */
+  score_crm?: number | null | "indisponivel";
   /** Só no modo direto: as cotações guardadas envelhecem 2 h antes da última mensagem. */
   envelhecer_cotacoes_antes_da_ultima?: boolean;
+  /** Antes da mensagem deste índice, simula a prévia da logo já enviada pelo worker (nota no histórico e par no estado). */
+  previa_enviada_antes_da_mensagem?: number;
   expectativas: Expectativa[];
 }
 
@@ -103,6 +108,9 @@ async function turnoPelaApi(
   };
 }
 
+const NOTA_PREVIA_EVAL =
+  '[Prévia enviada ao cliente: Caneca de Porcelana Personalizada, versão 1. Legenda: "Prévia ilustrativa da sua logo no produto Caneca de Porcelana Personalizada. A arte final é conferida pela nossa equipe de design antes da produção. Quer mudar alguma coisa? É só me dizer."]';
+
 async function runScenario(scenario: Scenario): Promise<{ passed: number; failed: number; details: string[] }> {
   const telefone = scenario.telefone ?? "5583999990000";
   const state = createInitialState(telefone);
@@ -129,6 +137,12 @@ async function runScenario(scenario: Scenario): Promise<{ passed: number; failed
 
   setSobDemanda(scenario.sob_demanda ?? []);
   client.falharPrecoVenda = scenario.falhar_preco_venda ?? false;
+  // Vale também no --via-api: o AgenteDefinitivo roda neste processo e chama o mesmo runTurn
+  const score = scenario.score_crm ?? null;
+  setBuscarScoreDoLead(async () => {
+    if (score === "indisponivel") throw new Error("CRM fora (eval)");
+    return score;
+  });
 
   const allToolsCalled: string[] = [];
   const allToolCallDetails: Array<{ name: string; inputSummary: string }> = [];
@@ -141,9 +155,18 @@ async function runScenario(scenario: Scenario): Promise<{ passed: number; failed
     if (scenario.envelhecer_cotacoes_antes_da_ultima && !agenteApi && i === scenario.mensagens.length - 1) {
       for (const c of Object.values(state.cotacoes ?? {})) c.em = new Date(Date.now() - 2 * 3_600_000).toISOString();
     }
+    if (scenario.previa_enviada_antes_da_mensagem === i && !agenteApi) {
+      state.previas = [{ arteRef: "arte-eval", produtoId: "prod-001", produtoNome: "Caneca de Porcelana Personalizada", pedidas: 1, ultimaId: "previa-eval" }];
+      addMessage(state, "assistant", NOTA_PREVIA_EVAL);
+    }
     const userMsg = msg.startsWith("/arte ")
       ? `[IMAGEM enviada: ${msg.slice(6).trim()}]`
       : msg;
+    // No WhatsApp a ponte grava o arquivo no estado antes do turno; aqui só há o marcador.
+    for (const [, nome, mime] of userMsg.matchAll(/\[ARQUIVO recebido: (.+?) \(([^,]+), /g)) {
+      const arquivo = { nome, caminho: `evals/${nome}`, mime, bytes: 1, recebidoEm: new Date().toISOString() };
+      state.arquivosRecebidos = [...(state.arquivosRecebidos ?? []), arquivo];
+    }
 
     const result = agenteApi
       ? await turnoPelaApi(agenteApi, capturado, telefone, userMsg, `${scenario.id}-${i}`)

@@ -33,6 +33,9 @@ export function detectarTipo(bytes: Uint8Array): TipoArquivo | null {
   return semProlog.startsWith("<svg") ? "svg" : null;
 }
 
+/** Nome de arquivo que cabe num Content-Disposition: só ASCII seguro, sem aspas nem quebra de linha. */
+export const nomeSeguro = (nome: string) => nome.replace(/[^\w .-]+/g, "_").slice(0, 100).trim() || "arquivo";
+
 export const ehAnalisavel = (t: TipoArquivo) => t === "png" || t === "jpeg" || t === "webp";
 
 export type TipoAudio = "ogg" | "mp3" | "m4a" | "wav" | "webm";
@@ -72,7 +75,8 @@ export interface Armazem {
   salvar(chave: string, bytes: Buffer, mime: string): Promise<void>;
   ler(chave: string): Promise<Buffer>;
   /** Padrão 600 s. No disco devolve caminho relativo do CRM (use urlAbsoluta para a ponte). */
-  urlTemporaria(chave: string, segundos?: number): Promise<string>;
+  /** nome: com que nome o navegador salva o download (SVG e PDF) */
+  urlTemporaria(chave: string, segundos?: number, nome?: string): Promise<string>;
 }
 
 function exigirChave(chave: string): void {
@@ -91,10 +95,11 @@ function disco(): Armazem {
       exigirChave(chave);
       return readFile(join(raiz, chave));
     },
-    async urlTemporaria(chave, segundos = 600) {
+    async urlTemporaria(chave, segundos = 600, nome) {
       exigirChave(chave);
       const exp = Math.floor(Date.now() / 1000) + segundos;
-      return `/api/design/arquivo?chave=${encodeURIComponent(chave)}&exp=${exp}&sig=${assinar(chave, exp)}`;
+      // O nome fica fora da assinatura: só muda como o arquivo é salvo, e a rota o saneia
+      return `/api/design/arquivo?chave=${encodeURIComponent(chave)}&exp=${exp}&sig=${assinar(chave, exp)}${nome ? `&nome=${encodeURIComponent(nome)}` : ""}`;
     },
   };
 }
@@ -118,9 +123,10 @@ async function r2(): Promise<Armazem> {
       const r = await s3.send(new GetObjectCommand({ Bucket, Key: chave }));
       return Buffer.from(await r.Body!.transformToByteArray());
     },
-    async urlTemporaria(chave, segundos = 600) {
+    async urlTemporaria(chave, segundos = 600, nome) {
       exigirChave(chave);
-      return getSignedUrl(s3, new GetObjectCommand({ Bucket, Key: chave }), { expiresIn: segundos });
+      const disposicao = nome ? { ResponseContentDisposition: `attachment; filename="${nomeSeguro(nome)}"` } : {};
+      return getSignedUrl(s3, new GetObjectCommand({ Bucket, Key: chave, ...disposicao }), { expiresIn: segundos });
     },
   };
 }

@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { MemoryProductIndexStore, sincronizarCatalogo } from "../src/catalogo/indice.js";
 import { MemoryOccasionTagStore } from "../src/catalogo/ocasioes.js";
 import { recomendar, type Recomendacao } from "../src/catalogo/recomendar.js";
-import { MotorSemantico, pontuarCatalogo } from "../src/catalogo/semantica.js";
+import { MotorSemantico, pontuarCatalogo, tipoDaConsulta } from "../src/catalogo/semantica.js";
 import { MemoryVectorStore, normalizar, montarConjunto } from "../src/catalogo/vetores.js";
 import { MemoryTipoStore, recarregarCorrecoesDeTipo, type TabelaTipos } from "../src/catalogo/tipos.js";
 import { setLogBusca, type BuscaDegradada } from "../src/catalogo/logBusca.js";
@@ -425,6 +425,13 @@ describe("piso absoluto e margem relativa (calibração, spec §8)", () => {
     const soRuido = retratoDe({ chaveiro: "chaveiro" }, { chaveiro: 68 });
     const notas = pontuarCatalogo(["chaveiro"], soRuido, consulta, tipoPedido, 0.6, 0.2);
     expect(notas.size).toBe(0);
+  });
+
+  it("consulta que é nome de tipo vira o tipo; perto mas abaixo de 0,85 não (SP-10 de 01/12)", () => {
+    // 28° → 0,883 ("camisa" → camiseta, medido 0,881); 38° → 0,788 ("placa de carro" → placa, medido 0,785)
+    const soCamiseta = retratoDe({ camisa: "camiseta" }, { camiseta: 0 });
+    expect(tipoDaConsulta(soCamiseta, noAngulo(28))).toBe("camiseta");
+    expect(tipoDaConsulta(soCamiseta, noAngulo(38))).toBeNull();
   });
 
   it("um tipo vetorizado que nenhum produto usa não define a régua", () => {

@@ -105,3 +105,9 @@ describe("formatarParaWhatsApp", () => {
     expect(formatarParaWhatsApp("  ")).toEqual([]);
   });
 });
+
+describe("formatarParaWhatsApp: imagem em markdown (fumaça de 30/11)", () => {
+  it("tira ![nome](url): a foto do produto vai no cartão", () => {
+    expect(formatarParaWhatsApp("Aqui está a camisa:\n\n![Camisa Dray Fit](https://cdn.exemplo.com/camisa.webp)\n\nTe agrada?")).toEqual(["Aqui está a camisa:", "Te agrada?"]);
+  });
+});

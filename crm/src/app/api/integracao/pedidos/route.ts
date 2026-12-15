@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { jsonError, serverError } from "@/lib/access";
 import { query, transaction } from "@/lib/db";
 import { notify } from "@/lib/leads";
-import { integrationAuthorized as authorized } from "@/lib/integration";
+import { integrationAuthorized as authorized, telefoneDoCorpo } from "@/lib/integration";
 import { ORDER_COLUMNS, ORDER_STAGES, phoneVariants } from "@/lib/orders";
 import type { Order } from "@/lib/orders";
 
@@ -29,14 +29,15 @@ function brDate(iso: string | null): string | null {
  * Pedido atrasado consultado = cliente perguntou por um pedido fora do prazo: a gestão e o vendedor
  * do lead recebem um aviso e o card ganha o "*" (late_alert_at) até alguém resolver.
  *
- * ?contexto=1: a Lia lendo o histórico do cliente antes de responder (é cliente? qual pedido está em
+ * contexto: true no corpo: a Lia lendo o histórico do cliente antes de responder (é cliente? qual pedido está em
  * andamento?). Traz também os entregues antigos e não avisa atraso: o cliente não perguntou nada.
  */
-export async function GET(request: Request) {
+export async function POST(request: Request) {
   if (!authorized(request)) return jsonError("Não autorizado.", 401);
-  const phone = (new URL(request.url).searchParams.get("telefone") ?? "").replace(/\D/g, "");
-  if (phone.length < 10) return jsonError("Telefone inválido.", 400);
-  const context = new URL(request.url).searchParams.get("contexto") === "1";
+  const pedido = await telefoneDoCorpo(request);
+  if (!pedido) return jsonError("Telefone inválido.", 400);
+  const phone = pedido.telefone;
+  const context = pedido.corpo.contexto === true;
   try {
     const orders = await query<Order>(
       `SELECT ${ORDER_COLUMNS} FROM orders o
