@@ -4,6 +4,8 @@ import { mudarEtapaTx, registrarEvento } from "@/lib/design";
 import { armazem } from "@/lib/arquivos";
 import { calcularPaleta } from "./paleta";
 import { FalhaIa, gerarFicha, modeloIa } from "./ficha";
+import { linhaDeValores } from "./valores";
+import type { LeadQualification } from "@/lib/types";
 
 type JobDaFila = { id: string; lead_id: string; tentativa: number };
 type Resultado = "ok" | "nova_tentativa" | "falhou" | "descartado";
@@ -58,6 +60,16 @@ async function conversaDoLead(leadId: string, jobId: string): Promise<string> {
     .join("\n");
 }
 
+/** A estimativa guardada no lead é a do pedido em curso: só vale para o job mais recente dele. */
+async function valoresDoPedido(leadId: string, jobId: string): Promise<string | null> {
+  const [lead] = await query<{ qualification: LeadQualification | null }>(
+    `SELECT qualification FROM leads WHERE id = $1
+       AND $2 = (SELECT id FROM design_jobs WHERE lead_id = $1 ORDER BY created_at DESC, id DESC LIMIT 1)`,
+    [leadId, jobId]
+  );
+  return linhaDeValores(lead?.qualification);
+}
+
 export async function processarJob(job: JobDaFila, deps: Deps = {}): Promise<Resultado> {
   const inicio = Date.now();
   const log = (etapa: Resultado, extra: Record<string, unknown> = {}) => {
@@ -81,8 +93,10 @@ export async function processarJob(job: JobDaFila, deps: Deps = {}): Promise<Res
     const paleta = await calcularPaleta(imagens[0]);
     const ficha = { ...r.ficha, paleta, imagem_analisada: r.imagem_analisada };
     const tokens = { input_tokens: r.input_tokens, output_tokens: r.output_tokens };
+    const valores = await valoresDoPedido(job.lead_id, job.id);
+    const briefing = valores ? `${r.ficha.briefing}\n${valores}` : r.ficha.briefing;
 
-    const gravou = await comGuarda(job, `ficha = $3::jsonb, briefing = $4, ia_status = 'OK', ${PEDIR_VETOR}`, [JSON.stringify(ficha), r.ficha.briefing], async (tx) => {
+    const gravou = await comGuarda(job, `ficha = $3::jsonb, briefing = $4, ia_status = 'OK', ${PEDIR_VETOR}`, [JSON.stringify(ficha), briefing], async (tx) => {
       await registrarEvento(tx, job.id, null, "ia_ok", { ...tokens, modelo: r.modelo, ms: Date.now() - inicio });
       await mudarEtapaTx(tx, job.id, "NA_FILA", null);
     });
