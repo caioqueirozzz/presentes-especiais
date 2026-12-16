@@ -4,6 +4,7 @@ import { join, dirname } from "path";
 import { fileURLToPath } from "url";
 import type { LLMProvider, LLMMessage } from "../llm/types.js";
 import { tipoDito } from "./dadosDoCliente.js";
+import { novoPedidoIndevido } from "./novoPedido.js";
 import type { ConversationState, Mensagem } from "./state.js";
 import { addMessage, marcaDaMensagem, marcaUltimaMensagemCliente, mensagensDoPedido } from "./state.js";
 import { tools, toolMap } from "../tools/index.js";
@@ -477,6 +478,13 @@ export async function runTurn(
           output = {
             erro: "pedido_em_andamento",
             instrucao_ao_agente: "O cliente está escolhendo entre as opções mostradas: não é um pedido novo. Pergunte qual delas ele quer, citando cada uma pelo nome.",
+          };
+          error = "pedido_em_andamento";
+        } else if (toolName === "iniciar_novo_pedido" && novoPedidoIndevido(state)) {
+          output = {
+            erro: "pedido_em_andamento",
+            instrucao_ao_agente:
+              "O cliente ainda está neste pedido: mandar logo, nome, cor ou pedir o orçamento não abre pedido novo. Siga no pedido atual.",
           };
           error = "pedido_em_andamento";
         } else if (toolName === "preparar_orcamento" && perguntasDeDesignLiberadas(state, score) && (await temSinalDeArte(state))) {
