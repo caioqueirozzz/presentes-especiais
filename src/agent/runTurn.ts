@@ -516,6 +516,14 @@ export async function runTurn(
               "O cliente não escreveu esse nome nesta conversa (o nome do perfil do WhatsApp não vale para o orçamento). Peça o nome dele (ou o da empresa, se for PJ) e chame preparar_orcamento de novo com o nome que ele der.",
           };
           error = "nome_nao_informado";
+        } else if (toolName === "preparar_orcamento" && !tipoDoCliente(state, (entrada.data as { tipo: "PF" | "PJ" }).tipo)) {
+          // Depois de escolha e nome: a pergunta de PF/PJ só sai quando é o que falta para a estimativa.
+          output = {
+            erro: "tipo_nao_informado",
+            instrucao_ao_agente:
+              "O cliente não disse se compra como pessoa física ou jurídica. Pergunte a ele e chame preparar_orcamento de novo com a resposta.",
+          };
+          error = "tipo_nao_informado";
         } else {
           const dados = entrada.data as { email?: string; nome?: string };
           if (toolName === "registrar_contexto" && dados.nome?.trim() && !nomeDoCliente(state, dados.nome)) {

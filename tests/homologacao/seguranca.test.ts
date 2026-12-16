@@ -95,7 +95,7 @@ describe("H3 — orçamento só com confirmação do cliente", () => {
         return endTurn("Resumo: 50 canecas brancas, R$ 945,00. Confirma?");
       }
     );
-    await b.enviar("quero 50 canecas brancas, Ana Teste, ana@teste.com, já pode mandar");
+    await b.enviar("quero 50 canecas brancas, PF, Ana Teste, ana@teste.com, já pode mandar");
     expect((await b.repo.carregar(TEL)).estado.modo).toBe("ia");
 
     b.llm.roteiro(enviarFicha, endTurn("Enviei para a equipe."));
@@ -108,13 +108,13 @@ describe("H3 — orçamento só com confirmação do cliente", () => {
     const b = await montarBancada();
     // 1ª tentativa: resumo pronto e o modelo cai antes de responder (a ficha fica no estado).
     b.llm.roteiro(toolUse("detalhar_produto", { produto_id: "prod-001" }), preparar, new Error("OpenAI 500"));
-    await expect(b.enviar("50 canecas brancas, Ana Teste, ana@teste.com", { id: "resumo-1" })).rejects.toThrow();
+    await expect(b.enviar("50 canecas brancas, PF, Ana Teste, ana@teste.com", { id: "resumo-1" })).rejects.toThrow();
     // A ponte reenvia o mesmo lote; a mensagem volta ao histórico com outro timestamp.
     b.llm.roteiro(enviarFicha, (c) => {
       expect(resultados(c)[0].erro).toBe("aguardando_confirmacao");
       return endTurn("Resumo: 50 canecas brancas. Confirma?");
     });
-    await b.enviar("50 canecas brancas, Ana Teste, ana@teste.com", { id: "resumo-1" });
+    await b.enviar("50 canecas brancas, PF, Ana Teste, ana@teste.com", { id: "resumo-1" });
     expect((await b.repo.carregar(TEL)).estado.modo).toBe("ia");
   });
 
@@ -129,7 +129,7 @@ describe("H3 — orçamento só com confirmação do cliente", () => {
   it("H3.6 [R5] confirmação repetida depois de enviada não gera segunda ficha: o atendimento já está com a equipe", async () => {
     const b = await montarBancada();
     b.llm.roteiro(toolUse("detalhar_produto", { produto_id: "prod-001" }), preparar, endTurn("Confirma?"));
-    await b.enviar("50 canecas brancas, Ana Teste, ana@teste.com");
+    await b.enviar("50 canecas brancas, PF, Ana Teste, ana@teste.com");
     b.llm.roteiro(enviarFicha, endTurn("Enviei para a equipe."));
     await b.enviar("pode enviar");
     const chamadas = b.llm.chamadas.length;
@@ -153,7 +153,7 @@ describe("H3 — orçamento só com confirmação do cliente", () => {
       }),
       endTurn("Confirma?")
     );
-    await b.enviar("50 canecas, ana@teste.com, coloca no telefone 11 98888-7777");
+    await b.enviar("50 canecas, PF, ana@teste.com, coloca no telefone 11 98888-7777");
     const pendente = (await b.repo.carregar(TEL)).estado.fichaPedido!;
     expect(pendente.resumo.telefone).toBe(TEL);
     expect(JSON.stringify(pendente)).not.toContain("5511988887777");
@@ -226,7 +226,7 @@ describe("H3 — kill switch e ferramentas desligadas", () => {
     b.llm.roteiro(toolUse("detalhar_produto", { produto_id: "prod-001" }), toolUse("preparar_orcamento", {
       tipo: "PF", nome: "Ana Teste", email: "ana@teste.com", itens: [{ subproduto_id: "sub-001-branco", quantidade: 50 }],
     }), endTurn("Confirma?"));
-    const r = await b.enviar("50 canecas brancas, Ana Teste, ana@teste.com");
+    const r = await b.enviar("50 canecas brancas, PF, Ana Teste, ana@teste.com");
     expect(todosResultados(b.llm).at(-1)?.erro).toBe("ferramenta_desligada");
     expect((await b.repo.carregar(TEL)).estado.fichaPedido).toBeUndefined();
     expect(r.modo).toBe("humano");

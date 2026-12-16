@@ -7,8 +7,8 @@ export function emailsEscritos(texto: string): string[] {
   return texto.toLowerCase().match(/[^\s<>"'(),;:[\]]+@[^\s<>"'(),;:[\]]+\.[a-z]{2,}/g) ?? [];
 }
 
-const SINAL_PJ = /\b(pj|pessoa juridica|cnpj|empresa|firma|equipe|colaborador(es)?|funcionarios?|corporativ[oa]s?)\b/;
-const SINAL_PF = /\b(pf|pessoa fisica|cpf|(pra|para) mim|uso pessoal|presente pessoal|aniversario|casamento)\b/;
+const SINAL_PJ = /\b(pj|juridica|cnpj|empresa|firma|equipe|colaborador(es)?|funcionarios?|corporativ[oa]s?)\b/;
+const SINAL_PF = /\b(pf|fisica|cpf|(pra|para) mim|uso pessoal|presente pessoal|aniversario|casamento)\b/;
 
 /** PF ou PJ quando o texto do cliente traz sinal de um só dos dois (os mesmos indícios do prompt). */
 export function tipoDito(texto: string): "PF" | "PJ" | undefined {
