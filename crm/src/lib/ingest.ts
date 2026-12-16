@@ -5,6 +5,7 @@ import { detectarIntencao } from "@/lib/intencao";
 import { designerDaConversa, receberRespostaDoCliente } from "@/lib/design";
 import { autoAssignLead, logEvent, notify } from "@/lib/leads";
 import { phoneVariants } from "@/lib/orders";
+import { atualizarValoresDoBriefing } from "@/lib/designIa/valores";
 import type { LeadQualification, QualificationStatus } from "@/lib/types";
 
 /*
@@ -43,6 +44,8 @@ export interface AgentState {
   memoria?: { fatos?: string[] };
   /** Sobe quando o cliente que já comprou começa um pedido novo (ferramenta iniciar_novo_pedido) */
   ciclo?: number;
+  /** Quando o pedido atual começou (iniciar_novo_pedido); com conversaId, forma o pedido_ref do job de design */
+  novoPedidoIniciadoEm?: string;
   /** A última transferência para uma pessoa (a pendente some quando o turno termina) */
   ultimaTransferencia?: { motivo?: string; prioridade?: "normal" | "alta"; observacao?: string; em?: string };
   historico?: Array<{ role: "user" | "assistant"; content: string; timestamp: string }>;
@@ -127,6 +130,7 @@ export function scoreConversation(state: AgentState, now = Date.now()): Scoring 
     total_estimado: ficha?.total_estimado ?? null,
     personalizacao: ficha?.personalizacao ?? null,
     artes: (state.artes ?? []).length,
+    pedido_ref: state.novoPedidoIniciadoEm ?? state.conversaId ?? null,
   };
 
   const status: QualificationStatus = ficha ? "QUALIFIED" : msgsCliente > 0 ? "IN_PROGRESS" : "NONE";
@@ -388,6 +392,7 @@ export async function ingestConversation(conversation: AgentConversation): Promi
         await logEvent(tx, leadId, null, "QUALIFICACAO", { status, origem: "agente", score: scoring.score });
       }
     }
+    await atualizarValoresDoBriefing(tx, leadId, scoring.qualification);
 
     // Mensagens novas (idempotente por hash). Se a ponte já manda a conversa ao vivo, o
     // histórico do arquivo é a mesma conversa com outros ids: não entra, para não duplicar.

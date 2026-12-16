@@ -5,7 +5,8 @@ import sharp from "sharp";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { one, query } from "@/lib/db";
 import { abrirOuAnexar } from "@/lib/design";
-import { linhaDeValores } from "@/lib/designIa/valores";
+import { linhaDeValores, SEM_ESTIMATIVA } from "@/lib/designIa/valores";
+import { ingestConversation } from "@/lib/ingest";
 import { pegarProximo, processarJob } from "@/lib/designIa/worker";
 import { criarLead, criarUsuario, limparBanco } from "./banco";
 
@@ -44,6 +45,7 @@ describe("worker acrescenta os valores ao briefing", () => {
   const FICHA = { peca: null, gola: null, manga: null, tecido_provavel: null, elementos: [], observacoes: null, briefing: "50 guarda-chuvas pretos com a logo." };
   const fetchOk = (async () =>
     new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(FICHA) } }], usage: { prompt_tokens: 1, completion_tokens: 1 } }))) as unknown as typeof fetch;
+  const ESTIMATIVA = { itens: [{ nome_produto: "Guarda-chuva", cor: "Preto", quantidade: 50, preco_unitario: 37.19, subtotal: 1859.5 }], total_estimado: 1859.5 };
   let png: Buffer;
   const chave = process.env.OPENAI_API_KEY;
   beforeAll(async () => {
@@ -75,7 +77,63 @@ describe("worker acrescenta os valores ao briefing", () => {
     expect(nbsp(briefing)).toBe(`${FICHA.briefing}\nValores da estimativa: 50 × Guarda-chuva (Preto) a R$ 37,19 cada = R$ 1.859,50. Total do pedido: R$ 1.859,50.`);
   });
 
-  it("lead sem estimativa: só o resumo", async () => {
-    expect(await processar(null)).toBe(FICHA.briefing);
+  it("logo antes do orçamento: o briefing avisa que ainda não há estimativa", async () => {
+    expect(await processar(null)).toBe(`${FICHA.briefing}\n${SEM_ESTIMATIVA}`);
+  });
+
+  it("job de outro pedido: sem linha de valores", async () => {
+    await criarUsuario({ role: "DESIGNER" });
+    const leadId = await criarLead();
+    await query("UPDATE leads SET qualification = $2::jsonb WHERE id = $1", [leadId, JSON.stringify({ ...ESTIMATIVA, pedido_ref: "pedido-2" })]);
+    const { jobId } = await abrirOuAnexar({ leadId, origem: "LIA", pedidoRef: "pedido-1", imagens: [{ bytes: png, nome: "logo.png" }] });
+    expect(await processarJob((await pegarProximo())!, { fetchFn: fetchOk })).toBe("ok");
+    expect((await one<{ briefing: string }>("SELECT briefing FROM design_jobs WHERE id = $1", [jobId]))!.briefing).toBe(FICHA.briefing);
+  });
+
+  describe("estimativa que sai depois do briefing", () => {
+    const TEL = "5583999990001";
+    const item = { nome_produto: "Guarda-chuva", cor: "Preto", quantidade: 50, preco_unitario: 37.19, subtotal: 1859.5 };
+    const conversa = (resumo?: unknown, novoPedidoIniciadoEm?: string) => ({
+      estado: {
+        telefone: TEL,
+        conversaId: "conv-1",
+        novoPedidoIniciadoEm,
+        historico: [{ role: "user", content: "segue a logo", timestamp: "2026-12-01T12:00:00.000Z" }],
+        fichaPedido: resumo ? { resumo } : undefined,
+      },
+    });
+    const briefingDe = async (jobId: string) => nbsp((await one<{ briefing: string }>("SELECT briefing FROM design_jobs WHERE id = $1", [jobId]))!.briefing);
+
+    async function jobSemEstimativa() {
+      await criarUsuario({ role: "DESIGNER" });
+      const leadId = await criarLead({ phone: TEL });
+      await ingestConversation(conversa() as never);
+      const { jobId } = await abrirOuAnexar({ leadId, origem: "LIA", pedidoRef: "conv-1", imagens: [{ bytes: png, nome: "logo.png" }] });
+      expect(await processarJob((await pegarProximo())!, { fetchFn: fetchOk })).toBe("ok");
+      expect(await briefingDe(jobId)).toBe(`${FICHA.briefing}\n${SEM_ESTIMATIVA}`);
+      return jobId;
+    }
+
+    it("a estimativa chega: o aviso dá lugar aos valores", async () => {
+      const jobId = await jobSemEstimativa();
+      await ingestConversation(conversa({ itens: [item], total_estimado: 1859.5 }) as never);
+      expect(await briefingDe(jobId)).toBe(`${FICHA.briefing}\nValores da estimativa: 50 × Guarda-chuva (Preto) a R$ 37,19 cada = R$ 1.859,50. Total do pedido: R$ 1.859,50.`);
+    });
+
+    it("a estimativa é refeita: fica só a linha mais recente", async () => {
+      const jobId = await jobSemEstimativa();
+      await ingestConversation(conversa({ itens: [item], total_estimado: 1859.5 }) as never);
+      await ingestConversation(conversa({ itens: [{ ...item, quantidade: 100, subtotal: 3719 }], total_estimado: 3719 }) as never);
+      expect(await briefingDe(jobId)).toBe(`${FICHA.briefing}\nValores da estimativa: 100 × Guarda-chuva (Preto) a R$ 37,19 cada = R$ 3.719,00. Total do pedido: R$ 3.719,00.`);
+    });
+
+    it("o cliente abre outro pedido: o briefing do pedido anterior não muda", async () => {
+      const jobId = await jobSemEstimativa();
+      await ingestConversation(conversa({ itens: [item], total_estimado: 1859.5 }) as never);
+      const antes = await briefingDe(jobId);
+      await ingestConversation(conversa(undefined, "2026-12-02T09:00:00.000Z") as never);
+      await ingestConversation(conversa({ itens: [{ ...item, quantidade: 10, subtotal: 371.9 }], total_estimado: 371.9 }, "2026-12-02T09:00:00.000Z") as never);
+      expect(await briefingDe(jobId)).toBe(antes);
+    });
   });
 });
