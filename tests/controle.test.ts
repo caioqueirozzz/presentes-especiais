@@ -1,6 +1,6 @@
 import { createServer, type Server } from "http";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { arquivosDaConversa, tratadorControle } from "../src/whatsapp/controle.js";
+import { pedidoDaConversa, tratadorControle } from "../src/whatsapp/controle.js";
 import type { Ponte } from "../src/whatsapp/ponte.js";
 import type { CanalWwebjs } from "../src/whatsapp/sessao.js";
 import type { ArmazemModoLia } from "../src/whatsapp/modoLia.js";
@@ -34,7 +34,7 @@ beforeAll(async () => {
       ponte: { devolverParaIa, enviarComoLia } as unknown as Ponte,
       lia: {} as ArmazemModoLia,
       log: () => {},
-      lerArquivos: async () => arquivos,
+      lerPedido: async () => ({ arquivos, pedidoRef: "pedido-x" }),
     })
   );
   await new Promise<void>((r) => servidor.listen(0, "127.0.0.1", r));
@@ -114,13 +114,19 @@ describe("/enviar-midia", () => {
   );
 });
 
-describe("arquivosDaConversa", () => {
+describe("pedidoDaConversa", () => {
   it("lê do estado gravado e tolera documento ausente ou estranho", () => {
     const a = { nome: "a.png", caminho: "/x/a.png", mime: "image/png", bytes: 1 };
-    expect(arquivosDaConversa({ estado: { arquivosRecebidos: [a], telefone: "x" }, turnos: [] })).toEqual([a]);
-    expect(arquivosDaConversa({ estado: {} })).toEqual([]);
-    expect(arquivosDaConversa(null)).toEqual([]);
-    expect(arquivosDaConversa({ estado: { arquivosRecebidos: "x" } })).toEqual([]);
+    expect(pedidoDaConversa({ estado: { arquivosRecebidos: [a], telefone: "x", conversaId: "c-1" }, turnos: [] })).toEqual({ arquivos: [a], pedidoRef: "c-1" });
+    expect(pedidoDaConversa({ estado: {} })).toEqual({ arquivos: [] });
+    expect(pedidoDaConversa(null)).toEqual({ arquivos: [] });
+    expect(pedidoDaConversa({ estado: { arquivosRecebidos: "x" } })).toEqual({ arquivos: [] });
+  });
+  it("pedido novo: o ref é o início dele e só entram os arquivos de depois", () => {
+    const velho = { nome: "a.png", caminho: "/x/a.png", mime: "image/png", bytes: 1, recebidoEm: "2026-12-01T10:00:00.000Z" };
+    const novo = { ...velho, nome: "b.png", recebidoEm: "2026-12-03T10:00:00.000Z" };
+    const doc = { estado: { arquivosRecebidos: [velho, novo], conversaId: "c-1", novoPedidoIniciadoEm: "2026-12-02T00:00:00.000Z" } };
+    expect(pedidoDaConversa(doc)).toEqual({ arquivos: [novo], pedidoRef: "2026-12-02T00:00:00.000Z" });
   });
 });
 
@@ -133,7 +139,7 @@ describe("/encaminhar-design", () => {
     const res = await post("/encaminhar-design", { telefone: "5511900000001", requested_by: "u-1" });
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ jobId: "j1", imagens: 2 });
-    expect(pedidos[0]).toMatchObject({ telefone: "5511900000001", origem: "VENDEDOR", requestedBy: "u-1" });
+    expect(pedidos[0]).toMatchObject({ telefone: "5511900000001", origem: "VENDEDOR", requestedBy: "u-1", pedidoRef: "pedido-x" });
   });
   it("sem arquivos chama com lista vazia", async () => {
     await post("/encaminhar-design", { telefone: "5511900000001" });

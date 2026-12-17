@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getLeadForUser, isAdmin, jsonError, readJson, requireUser, serverError } from "@/lib/access";
 import { query, transaction } from "@/lib/db";
-import { gatilhoArte, jobAbertoDoLead } from "@/lib/design";
+import { gatilhoArte, jobsAbertosDoLead } from "@/lib/design";
 import { logEvent } from "@/lib/leads";
 import { STAGE_LABELS } from "@/lib/types";
 import type { LeadEvent, Message, Stage } from "@/lib/types";
@@ -33,7 +33,7 @@ export async function GET(_request: Request, { params }: Context) {
     if (lead.unread_count > 0 && (lead.assigned_to === guard.user.id || (!lead.assigned_to && isAdmin(guard.user)))) {
       await query("UPDATE leads SET unread_count = 0 WHERE id = $1", [id]);
     }
-    return NextResponse.json({ lead, messages, events, design_job: await jobAbertoDoLead(id) });
+    return NextResponse.json({ lead, messages, events, design_jobs: await jobsAbertosDoLead(id) });
   } catch (err) {
     return serverError(err, "abrir lead");
   }

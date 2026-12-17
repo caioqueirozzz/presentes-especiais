@@ -9,7 +9,7 @@ import {
   assumir,
   detalharJob,
   gatilhoArte,
-  jobAbertoDoLead,
+  jobsAbertosDoLead,
   jobDoUsuario,
   ligarConversaComDesigner,
   listarJobs,
@@ -170,12 +170,13 @@ describe("detalharJob", () => {
     expect(det.eventos.length).toBeGreaterThan(0);
     expect(det.job.id).toBe(jobId);
   });
-  it("jobAbertoDoLead acha o aberto e ignora o cancelado", async () => {
+  it("jobsAbertosDoLead lista um por pedido e ignora o cancelado", async () => {
     const lead = await criarLead();
-    const { jobId } = await abrirOuAnexar({ leadId: lead, origem: "VENDEDOR", imagens: [] });
-    expect((await jobAbertoDoLead(lead))?.id).toBe(jobId);
-    await query("UPDATE design_jobs SET stage = 'CANCELADO' WHERE id = $1", [jobId]);
-    expect(await jobAbertoDoLead(lead)).toBeNull();
+    const a = await abrirOuAnexar({ leadId: lead, origem: "LIA", pedidoRef: "pedido-a", imagens: [] });
+    const b = await abrirOuAnexar({ leadId: lead, origem: "LIA", pedidoRef: "pedido-b", imagens: [] });
+    expect((await jobsAbertosDoLead(lead)).map((j) => j.id)).toEqual([a.jobId, b.jobId]);
+    await query("UPDATE design_jobs SET stage = 'CANCELADO' WHERE id = $1", [a.jobId]);
+    expect((await jobsAbertosDoLead(lead)).map((j) => j.id)).toEqual([b.jobId]);
   });
 });
 

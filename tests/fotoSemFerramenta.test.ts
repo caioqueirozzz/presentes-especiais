@@ -85,6 +85,20 @@ describe("foto sem ferramenta de arte no turno", () => {
     expect(r.response).toBe("Arte registrada!");
   });
 
+  it("registra a logo e depois abre pedido novo no mesmo turno: a logo vai com o pedido novo (teste ao vivo de 03/12)", async () => {
+    const llm = new ScriptedLLM([
+      toolUse("registrar_arte", { descricao_arquivo: "arquivo-231107EB.jpg" }),
+      toolUse("iniciar_novo_pedido", {}),
+      endTurn("Abri um pedido novo com a sua logo."),
+    ]);
+    const s = estadoComFoto();
+    s.produtosDiscutidos = ["p-antigo"];
+    await turno(llm, s, LOGO_PRONTA);
+    await new Promise((ok) => setImmediate(ok));
+    expect(pedidos.map((p) => p.motivo)).toEqual(["logo_do_cliente"]);
+    expect(pedidos[0].pedidoRef).toBe(s.novoPedidoIniciadoEm);
+  });
+
   it("mensagem sem arquivo: sem cobrança", async () => {
     const llm = new ScriptedLLM([endTurn("Certo!")]);
     const r = await turno(llm, estadoComFoto(), "são 80, pra 15/12");

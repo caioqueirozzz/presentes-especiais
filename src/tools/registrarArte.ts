@@ -4,6 +4,7 @@ import { extname } from "path";
 import type { ArquivoRecebido, ConversationState } from "../agent/state.js";
 import type { BrindeMeClient } from "../integrations/brindeme/client.js";
 import { normalizarTexto } from "../agent/intencao.js";
+import { pedidoRef } from "../agent/previa.js";
 import { encaminharParaDesign } from "../integrations/crm/design.js";
 
 const REFERENCIA = [
@@ -47,13 +48,20 @@ function arquivoUnicoDaUltimaMensagem(state: ConversationState): ArquivoRecebido
 }
 
 /**
- * Task Módulo Design (24/11): a logo que o cliente manda também é vetorizada. O CRM abre ou anexa ao job do lead e roda
+ * Task Módulo Design (24/11): a logo que o cliente manda também é vetorizada. O CRM abre ou anexa ao job do pedido e roda
  * ficha e vetor em segundo plano; a conversa segue com a Lia. Sem esperar: o CRM fora do ar não atrasa nem derruba o turno.
+ * Sai no fim do turno: registrar_arte pode vir antes de iniciar_novo_pedido, e a logo é do pedido novo (teste de 03/12).
  */
-function vetorizarNoDesign(telefone: string, arquivo: ArquivoRecebido): void {
-  void encaminharParaDesign({ telefone, origem: "LIA", motivo: "logo_do_cliente", observacao: "Logo para gravar no produto (vetorização automática)", arquivos: [arquivo] }).catch(
-    (err: Error) => console.warn(JSON.stringify({ type: "logo_nao_vetorizada", erro: err.message }))
-  );
+export function enviarLogosAoDesign(state: ConversationState): void {
+  const caminhos = state.logosParaDesign ?? [];
+  state.logosParaDesign = undefined;
+  for (const caminho of caminhos) {
+    const arquivo = state.arquivosRecebidos?.find((a) => a.caminho === caminho);
+    if (!arquivo) continue;
+    void encaminharParaDesign({ telefone: state.telefone, origem: "LIA", pedidoRef: pedidoRef(state), motivo: "logo_do_cliente", observacao: "Logo para gravar no produto (vetorização automática)", arquivos: [arquivo] }).catch(
+      (err: Error) => console.warn(JSON.stringify({ type: "logo_nao_vetorizada", erro: err.message }))
+    );
+  }
 }
 
 export async function registrarArteHandler(
@@ -79,7 +87,7 @@ export async function registrarArteHandler(
     const ref = existente?.ref ?? `arte-${uuidv4().slice(0, 8)}`;
     if (!existente) {
       state.artes.push({ ref, arquivo: recebido.caminho, posicao: input.posicao, cores: input.cores });
-      if (recebido.mime.startsWith("image/")) vetorizarNoDesign(state.telefone, recebido);
+      if (recebido.mime.startsWith("image/")) (state.logosParaDesign ??= []).push(recebido.caminho);
     }
     return {
       status: "arte_registrada",

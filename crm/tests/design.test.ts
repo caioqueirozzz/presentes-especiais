@@ -165,3 +165,48 @@ describe("rodízio do designer", () => {
     expect(await atribuirDesigner(jobId)).toBeNull();
   });
 });
+
+describe("um job por pedido", () => {
+  const abrir = (leadId: string, pedidoRef?: string | null) => abrirOuAnexar({ leadId, origem: "LIA", pedidoRef, imagens: [] });
+
+  it("pedidos diferentes do mesmo lead abrem jobs diferentes", async () => {
+    const lead = await criarLead();
+    const a = await abrir(lead, "pedido-a");
+    const b = await abrir(lead, "pedido-b");
+    expect(a.jobId).not.toBe(b.jobId);
+    expect(b.criado).toBe(true);
+  });
+  it("o mesmo pedido anexa ao mesmo job", async () => {
+    const lead = await criarLead();
+    const a = await abrir(lead, "pedido-a");
+    const b = await abrir(lead, "pedido-a");
+    expect(b.jobId).toBe(a.jobId);
+    expect(b.criado).toBe(false);
+  });
+  it("sem pedido anexa ao job aberto mais recente", async () => {
+    const lead = await criarLead();
+    await abrir(lead, "pedido-a");
+    const b = await abrir(lead, "pedido-b");
+    const semRef = await abrirOuAnexar({ leadId: lead, origem: "VENDEDOR", imagens: [] });
+    expect(semRef.jobId).toBe(b.jobId);
+  });
+  it("pedido novo adota o job aberto sem pedido", async () => {
+    const lead = await criarLead();
+    const vendedor = await abrirOuAnexar({ leadId: lead, origem: "VENDEDOR", imagens: [] });
+    const lia = await abrir(lead, "pedido-a");
+    expect(lia.jobId).toBe(vendedor.jobId);
+    expect((await one<{ pedido_ref: string }>("SELECT pedido_ref FROM design_jobs WHERE id = $1", [lia.jobId]))!.pedido_ref).toBe("pedido-a");
+  });
+  it("job do pedido aprovado: o mesmo pedido abre outro job", async () => {
+    const lead = await criarLead();
+    const a = await abrir(lead, "pedido-a");
+    await query("UPDATE design_jobs SET stage = 'APROVADO' WHERE id = $1", [a.jobId]);
+    const b = await abrir(lead, "pedido-a");
+    expect(b.jobId).not.toBe(a.jobId);
+  });
+  it("mesmo pedido ao mesmo tempo gera um job só", async () => {
+    const lead = await criarLead();
+    const [a, b] = await Promise.all([abrir(lead, "pedido-a"), abrir(lead, "pedido-a")]);
+    expect(a.jobId).toBe(b.jobId);
+  });
+});

@@ -15,7 +15,7 @@ interface LeadDetail {
   lead: Lead;
   messages: Message[];
   events: LeadEvent[];
-  design_job: { id: string; stage: Etapa } | null;
+  design_jobs: { id: string; stage: Etapa }[];
 }
 
 type Tab = "conversa" | "ficha" | "historico";
@@ -99,7 +99,7 @@ export function LeadPanel({
         <AttentionBar lead={lead} onResolved={refresh} />
       )}
       <OrdersStrip lead={lead} />
-      <DesignStrip leadId={lead.id} job={data.design_job} onChanged={refresh} />
+      <DesignStrip leadId={lead.id} jobs={data.design_jobs} onChanged={refresh} />
 
       <div className="px-5 pt-4">
         <Segmented
@@ -124,19 +124,21 @@ export function LeadPanel({
   );
 }
 
-/** Job de design aberto do lead, ou o botão que abre um (manda as imagens da conversa ao designer) */
-function DesignStrip({ leadId, job, onChanged }: { leadId: string; job: LeadDetail["design_job"]; onChanged: () => void }) {
+/** Jobs de design abertos do lead (um por pedido), ou o botão que abre um (manda as imagens da conversa ao designer) */
+function DesignStrip({ leadId, jobs, onChanged }: { leadId: string; jobs: LeadDetail["design_jobs"]; onChanged: () => void }) {
   const { me, base } = usePortal();
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   if (me.role === "DESIGNER") return null;
   return (
     <div className="flex flex-wrap items-center gap-2 border-b border-outline-variant/30 px-5 py-2 text-[12px]">
-      {job ? (
-        <a href={`${base}/design/${job.id}`} className="flex items-center gap-1.5 rounded-full border border-violet-200 bg-violet-50 px-3 py-1 font-semibold text-violet-800">
-          <span className="material-symbols-outlined text-[15px]">palette</span>
-          Design: {ROTULO_ETAPA[job.stage]}
-        </a>
+      {jobs.length ? (
+        jobs.map((job, i) => (
+          <a key={job.id} href={`${base}/design/${job.id}`} className="flex items-center gap-1.5 rounded-full border border-violet-200 bg-violet-50 px-3 py-1 font-semibold text-violet-800">
+            <span className="material-symbols-outlined text-[15px]">palette</span>
+            Design{jobs.length > 1 ? ` ${i + 1}` : ""}: {ROTULO_ETAPA[job.stage]}
+          </a>
+        ))
       ) : (
         <Button
           variant="outline"

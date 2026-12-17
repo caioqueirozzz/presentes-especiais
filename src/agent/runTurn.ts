@@ -18,7 +18,7 @@ import { detectarIntencao } from "./intencao.js";
 import { clienteDaLoja, historicoDoCliente, type PedidoDoCliente } from "../integrations/crm/historicoCliente.js";
 import { scoreDoLead } from "../integrations/crm/lead.js";
 import { PEDIU_A_ARTE, PERGUNTA_DE_DESIGN, perguntasDeDesignLiberadas, temSinalDeArte } from "./perguntasDeDesign.js";
-import { arquivosDaUltimaMensagem } from "../tools/registrarArte.js";
+import { arquivosDaUltimaMensagem, enviarLogosAoDesign } from "../tools/registrarArte.js";
 import { encaminharDesignHandler } from "../tools/encaminharDesign.js";
 import { coresPendentes, pedirPreviaNoFimDoTurno } from "./previa.js";
 import { previaAjusteLigada } from "../tools/ajustarPrevia.js";
@@ -781,6 +781,8 @@ export async function runTurn(
         state.perguntasDesignNoCiclo = state.ciclo ?? 0;
         logger.log({ type: "state_change", change: "perguntas_de_design" });
       }
+
+      enviarLogosAoDesign(state);
 
       // Prévia automática: o job de design tem a vez. No turno da estimativa ela vai junto: no seguinte a confirmação transfere
       // e a prévia nunca saía (SP-21 de 02/12)

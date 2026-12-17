@@ -144,6 +144,7 @@ export async function escalarPrevias(p: { leadId: string; baseId: string; instru
   const { jobId } = await abrirOuAnexar({
     leadId: p.leadId,
     origem: "LIA",
+    pedidoRef: base.pedido_ref,
     motivo: "ajuste_de_arte",
     observacao: `Cliente pediu o 4º ajuste da prévia: ${p.instrucao}`.slice(0, 500),
     // recebidoEm: a logo é deste pedido mesmo que já tenha estado num job aprovado do cliente

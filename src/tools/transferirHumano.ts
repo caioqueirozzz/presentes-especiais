@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { BrindeMeClient } from "../integrations/brindeme/client.js";
 import type { ConversationState, FichaPedido } from "../agent/state.js";
 import { marcaUltimaMensagemCliente, nomesDosProdutos, ultimasMensagens } from "../agent/state.js";
+import { arquivosDoPedido, pedidoRef } from "../agent/previa.js";
 import { encaminharParaDesign } from "../integrations/crm/design.js";
 
 export const MOTIVOS = [
@@ -168,7 +169,8 @@ export async function transferirHumanoHandler(
         telefone: state.telefone,
         origem: "LIA",
         observacao: [input.motivo, input.observacao].filter(Boolean).join(": "),
-        arquivos: state.arquivosRecebidos ?? [],
+        pedidoRef: pedidoRef(state),
+        arquivos: arquivosDoPedido(state),
       });
     } catch (err) {
       console.warn(JSON.stringify({ type: "design_nao_encaminhado", motivo: input.motivo, erro: (err as Error).message }));

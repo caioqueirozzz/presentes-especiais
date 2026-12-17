@@ -6,7 +6,7 @@ import { PgConversas } from "../conversas/armazem.js";
 import { lerEstadoSistema, ligarEstadoSistema } from "../controle/estadoSistema.js";
 import { abrirBanco, logarErroBanco } from "../db/banco.js";
 import { criarClienteHttp } from "./agenteHttp.js";
-import { arquivosDaConversa, iniciarControle } from "./controle.js";
+import { iniciarControle, pedidoDaConversa } from "./controle.js";
 import { ObservadorCrm } from "./crm.js";
 import { PgEstadoPonte } from "./estadoPonte.js";
 import { criarLogPonte } from "./log.js";
@@ -70,7 +70,7 @@ async function main(): Promise<void> {
       ponte,
       lia,
       log,
-      lerArquivos: async (t) => arquivosDaConversa(await conversas.ler(t)),
+      lerPedido: async (t) => pedidoDaConversa(await conversas.ler(t)),
     });
     console.log(`Mensagens indo para o CRM em ${config.crm.url}`);
   } else {

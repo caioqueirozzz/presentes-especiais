@@ -57,6 +57,12 @@ describe("encaminharParaDesign", () => {
     expect(recebido.corpo).toContain("referencia_uniforme");
     expect(recebido.corpo.match(/name="imagem"/g)).toHaveLength(2);
   });
+  it("manda o pedido do agente quando vem; sem ele, o campo fica de fora", async () => {
+    await encaminharParaDesign({ telefone: "5511900000001", origem: "LIA", pedidoRef: "pedido-7", arquivos });
+    expect(recebido.corpo).toMatch(/name="pedido_ref"\r\n\r\npedido-7/);
+    await encaminharParaDesign({ telefone: "5511900000001", origem: "LIA", arquivos });
+    expect(recebido.corpo).not.toContain('name="pedido_ref"');
+  });
   it("manda quando cada imagem chegou, na mesma ordem (o CRM corta o pedido anterior)", async () => {
     const comData = [
       { ...arquivos[0], recebidoEm: "2026-11-18T15:00:00.000Z" },

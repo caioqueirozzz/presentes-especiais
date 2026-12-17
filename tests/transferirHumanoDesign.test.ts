@@ -32,6 +32,7 @@ describe("transferir_humano encaminha ajustes de arte ao design", () => {
     expect(r.status).toBe("transferido");
     expect(pedidos).toHaveLength(1);
     expect(pedidos[0]).toMatchObject({ origem: "LIA", telefone: "5511900000000", arquivos });
+    expect(pedidos[0].pedidoRef).toBeTruthy();
     expect(pedidos[0].observacao).toContain(motivo);
     expect(pedidos[0].observacao).toContain("trocar o azul por vermelho");
   });

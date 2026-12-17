@@ -12,7 +12,7 @@ export function perguntasDeDesignLiberadas(state: ConversationState, score: numb
   if (state.perguntasDesignNoCiclo === (state.ciclo ?? 0)) return false;
   const inicio = state.novoPedidoIniciadoEm;
   // Arquivo sem data é de antes da Fase 4: só conta se o pedido nunca foi reiniciado
-  const arquivoNoPedido = (state.arquivosRecebidos ?? []).some((a) => (a.recebidoEm ? !inicio || a.recebidoEm > inicio : !inicio));
+  const arquivoNoPedido = (state.arquivosRecebidos ?? []).some((a) => (a.recebidoEm ? !inicio || a.recebidoEm >= inicio : !inicio));
   if (state.artes.length > 0 || arquivoNoPedido) return false;
   return state.modo === "ia";
 }

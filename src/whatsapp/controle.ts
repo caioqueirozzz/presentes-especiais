@@ -1,6 +1,7 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "http";
 import { timingSafeEqual } from "crypto";
 import { z } from "zod";
+import { arquivosDoPedido } from "../agent/previa.js";
 import type { ArquivoRecebido } from "../agent/state.js";
 import { encaminharParaDesign } from "../integrations/crm/design.js";
 import { ConjuntoLimitado } from "./fila.js";
@@ -55,14 +56,21 @@ async function lerJson(req: IncomingMessage): Promise<Record<string, unknown>> {
 
 const docConversa = z.object({
   estado: z.object({
-    arquivosRecebidos: z.array(z.object({ nome: z.string(), caminho: z.string(), mime: z.string(), bytes: z.number() })).optional(),
+    arquivosRecebidos: z
+      .array(z.object({ nome: z.string(), caminho: z.string(), mime: z.string(), bytes: z.number(), recebidoEm: z.string().optional() }))
+      .optional(),
+    conversaId: z.string().optional(),
+    novoPedidoIniciadoEm: z.string().optional(),
   }),
 });
 
-/** Arquivos recebidos no documento da conversa gravado pelo agente; documento ausente ou estranho dá lista vazia. */
-export function arquivosDaConversa(doc: unknown): ArquivoRecebido[] {
+/** O pedido atual no documento da conversa gravado pelo agente: o ref e os arquivos dele. Documento ausente ou estranho dá lista vazia. */
+export function pedidoDaConversa(doc: unknown): { arquivos: ArquivoRecebido[]; pedidoRef?: string } {
   const lido = docConversa.safeParse(doc);
-  return lido.success ? (lido.data.estado.arquivosRecebidos ?? []) : [];
+  if (!lido.success) return { arquivos: [] };
+  const e = lido.data.estado;
+  const ref = e.novoPedidoIniciadoEm ?? e.conversaId;
+  return { arquivos: arquivosDoPedido(e), ...(ref ? { pedidoRef: ref } : {}) };
 }
 
 const urlAceita =(u: string) => /^https:\/\//.test(u) || /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?\//.test(u);
@@ -76,7 +84,7 @@ export interface OpcoesControle {
   lia: ArmazemModoLia;
   log: LogPonte;
   /** Arquivos que o cliente mandou nesta conversa (estado gravado pelo agente). */
-  lerArquivos: (telefone: string) => Promise<ArquivoRecebido[]>;
+  lerPedido: (telefone: string) => Promise<{ arquivos: ArquivoRecebido[]; pedidoRef?: string }>;
 }
 
 export function tratadorControle(opcoes: OpcoesControle): (req: IncomingMessage, res: ServerResponse) => Promise<void> {
@@ -177,7 +185,7 @@ export function tratadorControle(opcoes: OpcoesControle): (req: IncomingMessage,
         if (telefone.length < 10) return responder(res, 400, { erro: "telefone obrigatório" });
         const requestedBy = typeof corpo.requested_by === "string" ? corpo.requested_by.slice(0, 64) : undefined;
         try {
-          const r = await encaminharParaDesign({ telefone, origem: "VENDEDOR", requestedBy, arquivos: await opcoes.lerArquivos(telefone) });
+          const r = await encaminharParaDesign({ telefone, origem: "VENDEDOR", requestedBy, ...(await opcoes.lerPedido(telefone)) });
           return responder(res, 200, r);
         } catch (err) {
           log({ type: "encaminhar_design_falhou", erro: String(err) });

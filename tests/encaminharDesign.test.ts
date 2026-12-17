@@ -47,6 +47,23 @@ describe("encaminhar_design", () => {
     });
   });
 
+  it("manda o pedido atual e só os arquivos recebidos depois que ele começou", async () => {
+    crmOk();
+    const s = estado(false);
+    s.arquivosRecebidos = [
+      { ...arquivos[0], recebidoEm: "2026-12-01T10:00:00.000Z" },
+      { ...arquivos[1], recebidoEm: "2026-12-03T10:00:00.000Z" },
+      { ...arquivos[1], nome: "sem-data.png" },
+    ];
+    await encaminharDesignHandler({ motivo: "criacao_de_arte" }, s, client);
+    expect(pedidos[0].pedidoRef).toBe(s.conversaId);
+    expect(pedidos[0].arquivos).toHaveLength(3);
+    s.novoPedidoIniciadoEm = "2026-12-02T00:00:00.000Z";
+    await encaminharDesignHandler({ motivo: "criacao_de_arte" }, s, client);
+    expect(pedidos[1].pedidoRef).toBe("2026-12-02T00:00:00.000Z");
+    expect(pedidos[1].arquivos.map((a) => a.nome)).toEqual(["logo.png", "sem-data.png"]);
+  });
+
   it("CRM fora devolve erro com a instrução de transferir e não mexe nos arquivos", async () => {
     const s = estado();
     const r = await encaminharDesignHandler({ motivo: "criacao_de_arte" }, s, client);
