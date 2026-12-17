@@ -19,6 +19,9 @@ x-crm: &crm
   build: { context: ., dockerfile: deploy/crm.Dockerfile, target: crm }
   image: presentes-especiais/crm
   env_file: crm/.env
+  # CRM e workers aplicam as migrations pendentes ao abrir o banco, com trava (decisão de 16/12)
+  environment:
+    MIGRAR_NA_PARTIDA: "1"
   network_mode: service:rede
   restart: unless-stopped
   volumes:
