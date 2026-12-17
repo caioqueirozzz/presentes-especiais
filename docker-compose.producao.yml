@@ -1,0 +1,103 @@
+# Produção: agente, ponte do WhatsApp, CRM e os dois workers do Módulo Design.
+#   docker compose -f docker-compose.producao.yml up -d --build
+# Os bancos (agente e CRM) ficam no Neon; as strings vêm de .env e crm/.env. Manual: docs/fase-6/manual-operacao.md
+#
+# O agente, a ponte e o CRM escutam em 127.0.0.1 e se falam por lá. Por isso todos dividem a rede do
+# serviço `rede`, que é quem publica a porta do painel.
+
+x-agente: &agente
+  build: { context: ., dockerfile: deploy/agente.Dockerfile }
+  image: presentes-especiais/agente
+  env_file: .env
+  network_mode: service:rede
+  restart: unless-stopped
+  volumes:
+    - dados:/app/data
+    - logs:/app/logs
+
+x-crm: &crm
+  build: { context: ., dockerfile: deploy/crm.Dockerfile, target: crm }
+  image: presentes-especiais/crm
+  env_file: crm/.env
+  # CRM e workers aplicam as migrations pendentes ao abrir o banco, com trava (decisão de 16/12)
+  environment:
+    MIGRAR_NA_PARTIDA: "1"
+  network_mode: service:rede
+  restart: unless-stopped
+  volumes:
+    - dados:/app/data:ro
+    - crm-arquivos:/app/crm/data
+
+services:
+  rede:
+    image: registry.k8s.io/pause:3.10
+    restart: unless-stopped
+    ports:
+      - "${CRM_PORTA:-3200}:3200"
+
+  migrar:
+    <<: *crm
+    restart: "no"
+    command: ["npm", "run", "db:migrate"]
+    profiles: ["manual"]
+
+  crm:
+    <<: *crm
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3200/login').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  design-worker:
+    <<: *crm
+    command: ["npm", "run", "design:worker"]
+    depends_on:
+      crm: { condition: service_healthy }
+
+  design-vetor:
+    <<: *crm
+    build: { context: ., dockerfile: deploy/crm.Dockerfile, target: vetor }
+    image: presentes-especiais/vetor
+    command: ["npm", "run", "design:vetor"]
+    volumes:
+      - crm-arquivos:/app/crm/data
+      - vetor-modelos:/app/benchmark-vetorizacao/modelos
+    depends_on:
+      crm: { condition: service_healthy }
+
+  agente:
+    <<: *agente
+    command: ["npm", "run", "agente"]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:'+(process.env.AGENTE_PORTA||3030)+'/api/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    depends_on:
+      crm: { condition: service_healthy }
+
+  ponte:
+    <<: *agente
+    command: ["npm", "run", "whatsapp:ponte"]
+    # Chromium precisa de mais /dev/shm do que os 64 MB padrão
+    shm_size: 1gb
+    # Parear: docker compose -f docker-compose.producao.yml logs -f ponte (QR ou código de 8 dígitos)
+    tty: true
+    depends_on:
+      agente: { condition: service_healthy }
+
+  sync-precos:
+    <<: *agente
+    command: ["deploy/agendar.sh", "${SYNC_PRECOS_HORA:-03:00}", "npm", "run", "sync:precos"]
+
+volumes:
+  # sessão do WhatsApp, artes dos clientes e conversas (data/)
+  dados:
+  logs:
+  # arquivos do Módulo Design quando o R2 não está configurado
+  crm-arquivos:
+  # modelos baixados pela vetorização na primeira execução
+  vetor-modelos:

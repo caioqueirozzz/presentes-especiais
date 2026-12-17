@@ -177,7 +177,56 @@ npm run relatorio:piloto -- --desde 2026-10-20 --saida docs/fase-6/piloto-semana
 
 ---
 
-## 10. Responsáveis
+## 10. Produção em contêineres
+
+**Decidido em 16/12/2026 (Caio):** produção em um servidor só, com Docker Compose; a ponte do WhatsApp roda nesse servidor, junto do agente (não na máquina do chip); as migrations do CRM rodam na partida; `sync:precos` às 03:00. O prazo de retenção (§9) segue sem decisão.
+
+Tudo sobe por `docker-compose.producao.yml`: `agente`, `ponte` (com Chromium), `crm`, `design-worker`, `design-vetor` e `sync-precos`. Os bancos ficam no Neon; as strings e as chaves vêm de `.env` (agente) e `crm/.env` (CRM), que ficam só no servidor.
+
+**No `.env` de produção:** `CRM_URL=http://127.0.0.1:3200` e `AGENTE_DATABASE_URL` com `sslmode=require`. **No `crm/.env`:** `PONTE_URL=http://127.0.0.1:3040` e `CONVERSAS_DIR=../data/conversas`. Os serviços dividem a mesma rede e se falam por `127.0.0.1`; só a porta do painel (3200, ou `CRM_PORTA`) é publicada.
+
+**Subir ou atualizar:**
+```bash
+docker compose -f docker-compose.producao.yml up -d --build
+```
+As migrations pendentes do CRM são aplicadas na partida. Para aplicá-las antes, sem subir o resto:
+```bash
+docker compose -f docker-compose.producao.yml --profile manual run --rm migrar
+```
+**Parear o chip** (primeira vez, ou depois de desvincular): `docker compose -f docker-compose.producao.yml logs -f ponte` mostra o QR ou o código de 8 dígitos.
+
+**Situação:** `docker compose -f docker-compose.producao.yml ps`. `crm` e `agente` têm healthcheck; a ponte só sobe com o agente saudável, e os workers só com o CRM saudável.
+
+**O que persiste entre deploys** (volumes; não apague com `down -v`):
+
+| Volume | Conteúdo |
+|---|---|
+| `dados` | Sessão do WhatsApp, artes dos clientes e conversas (`data/`) |
+| `logs` | Log de cada turno |
+| `crm-arquivos` | Arquivos do Módulo Design quando o R2 não está configurado |
+| `vetor-modelos` | Modelos que a vetorização baixa na primeira execução |
+
+### Migrations do CRM
+
+- `npm run db:migrate` (ou o serviço `migrar`) aplica as pendentes numa transação com trava: dois processos ao mesmo tempo não aplicam o mesmo arquivo, e uma falha desfaz o lote.
+- Com `MIGRAR_NA_PARTIDA=1`, o CRM e os workers aplicam as pendentes sozinhos ao abrir o banco, com a mesma trava. **Em produção está ligado:** o compose define a variável para o CRM e os dois workers (decidido em 16/12/2026). Fora do compose o padrão segue desligado.
+- Neste deploy sobem `006_design.sql` e `007_audio.sql` (se ainda não estiverem em produção), `008_previas.sql`, `009_vetorizacao.sql` e `010_job_por_pedido.sql`. A 010 troca o índice `uq_design_jobs_lead_aberto` por `uq_design_jobs_pedido_aberto`.
+- Migration aplicada não se edita: correção vira arquivo novo.
+- **Banco de dev que aplicou a 008 antes de 03/12** está com o índice antigo e a segunda cor da mesma prévia falha. O runner não reaplica. Corrija à mão:
+```sql
+DROP INDEX IF EXISTS uq_design_previas_versao;
+CREATE UNIQUE INDEX uq_design_previas_versao
+  ON design_previas(lead_id, pedido_ref, logo_sha256, produto_id, COALESCE(produto_cor, ''), versao);
+```
+
+### Rotinas agendadas
+
+- **`sync:precos`:** o serviço `sync-precos` roda todo dia em `SYNC_PRECOS_HORA` (padrão `03:00`, horário de Fortaleza). Conferir: `docker compose -f docker-compose.producao.yml logs sync-precos` mostra `agendador: ok` ou `FALHOU`. Horário decidido: `03:00` (16/12/2026).
+- **Retenção:** `deploy/retencao.sh` para o agente e a ponte, roda `limpar:dados` e religa os dois. Sem argumento só simula; com `--executar` apaga. Agende no cron do servidor (modelo em `deploy/crontab.exemplo`) depois que o prazo da §9 estiver decidido.
+
+---
+
+## 11. Responsáveis
 
 | Papel | Quem | Faz |
 |---|---|---|

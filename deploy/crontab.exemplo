@@ -1,0 +1,2 @@
+# Retenção semanal, domingo 04:00 (depois do sync:precos das 03:00). Ajuste o caminho e o prazo (RETENCAO_DIAS no .env).
+0 4 * * 0  /opt/presentes-especiais/deploy/retencao.sh --executar >> /var/log/presentes-retencao.log 2>&1
