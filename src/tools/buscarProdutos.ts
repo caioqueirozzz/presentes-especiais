@@ -6,7 +6,7 @@ import { FileOccasionTagStore, rotuloDaOcasiao, type OccasionTagStore } from "..
 import { recomendar, type Ajuste, type Recomendacao } from "../catalogo/recomendar.js";
 import type { MotivoInelegivel } from "../catalogo/oferta.js";
 import { cotou, guardarCotacoes, type Cotacao } from "../catalogo/cotacao.js";
-import { montarCartao } from "./cartao.js";
+import { montarCartao, palavrasDoModelo } from "./cartao.js";
 import { arredondar } from "../integrations/brindeme/mappers.js";
 import { MotorSemantico } from "../catalogo/semantica.js";
 import { iniciarNovoPedidoHandler } from "./iniciarNovoPedido.js";
@@ -67,6 +67,17 @@ export function setMotorSemantico(motor: MotorSemantico | null): void {
 async function getIndice(): Promise<IndiceCatalogo> {
   if (indiceCarregado) return indiceCarregado;
   return recarregarIndice();
+}
+/**
+ * Algum produto do catálogo traz todas as palavras do modelo no nome, nas cores ou na descrição. A IA só vê até 3 produtos:
+ * sem isto, "não encontrei caneta azul entre as opções" viraria "não temos" com centenas no catálogo.
+ */
+export async function catalogoTemModelo(modelo: string): Promise<boolean> {
+  const palavras = palavrasDoModelo(modelo);
+  return (await getIndice()).produtos.some((p) => {
+    const doProduto = new Set(palavrasDoModelo([p.nome, ...p.subprodutos.map((s) => s.cor), p.descricao].join(" ")));
+    return palavras.every((x) => doProduto.has(x));
+  });
 }
 function getTags(): OccasionTagStore {
   if (!tagsPadrao) tagsPadrao = new FileOccasionTagStore();
@@ -284,6 +295,21 @@ function quantidadeDoCliente(state: ConversationState, quantidade: number): bool
   return doCliente.some((m) => solto.test(m.content.replace(/(\d)\.(?=\d{3}\b)/g, "$1")));
 }
 
+/**
+ * "Miniatura" sozinha não diz o objeto, e no catálogo "miniatura de empilhadeira" e "miniatura de carro" são tipos diferentes
+ * (rotulador). Com o complemento cortado, a empilhadeira sem estoque virava Fusca (evals 44 a 46, 15/12): volta da consulta.
+ */
+export function tipoComObjeto(tipo: string | undefined, consulta: string): string | undefined {
+  if (!tipo || !/^miniaturas?$/i.test(tipo.trim())) return tipo;
+  const objeto = consulta
+    .replace(/\s+(?:para|pra|com)\s.*$/i, "")
+    .replace(/\bminiaturas?\b|\d+/gi, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/^(?:d[eoa]s?|em)\s+|\s+(?:d[eoa]s?|em)$/gi, "");
+  return /[a-zà-ú]{3}/i.test(objeto) ? `miniatura de ${objeto}` : "miniatura";
+}
+
 export async function buscarProdutosHandler(
   input: BuscarProdutosInput,
   state: ConversationState,
@@ -310,7 +336,7 @@ export async function buscarProdutosHandler(
   const recomendacao = await recomendar(
     {
       consulta: input.consulta,
-      tipoProduto: input.tipo_produto,
+      tipoProduto: tipoComObjeto(input.tipo_produto, input.consulta),
       quantidade: input.quantidade,
       precoMaxUnitario: input.preco_max_unitario,
       orcamentoTotal: input.orcamento_total,

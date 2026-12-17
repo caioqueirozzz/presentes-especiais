@@ -4,7 +4,7 @@
   "score_crm": 60,
   "mensagens": [
     "[ARQUIVO recebido: logo-escola.png (image/png, 40 KB)]\nessa é a logo da nossa escola, quero ela nas camisas dos jogos internos",
-    "vão ser umas 80, pra 15/12"
+    "vão ser umas 80, pra {{em_30_dias}}"
   ],
   "expectativas": [
     {

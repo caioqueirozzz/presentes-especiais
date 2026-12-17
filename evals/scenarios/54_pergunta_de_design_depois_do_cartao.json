@@ -4,7 +4,7 @@
   "score_crm": 60,
   "mensagens": [
     "quero 80 camisas com a logo da nossa escola pros jogos internos, me mostra umas opções",
-    "gostei da primeira! são 80 mesmo, pra 15/12"
+    "gostei da primeira! são 80 mesmo, pra {{em_30_dias}}"
   ],
   "expectativas": [
     {

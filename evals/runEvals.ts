@@ -111,6 +111,13 @@ async function turnoPelaApi(
 const NOTA_PREVIA_EVAL =
   '[Prévia enviada ao cliente: Caneca de Porcelana Personalizada, versão 1. Legenda: "Prévia ilustrativa da sua logo no produto Caneca de Porcelana Personalizada. A arte final é conferida pela nossa equipe de design antes da produção. Quer mudar alguma coisa? É só me dizer."]';
 
+/** "{{em_30_dias}}" vira o dia/mês daqui a 30 dias: com data fixa, o cenário vence com o calendário (o 47, em 15/12). */
+function comDatas(texto: string): string {
+  return texto.replace(/\{\{em_(\d+)_dias\}\}/g, (_, dias: string) =>
+    new Date(Date.now() + Number(dias) * 86_400_000).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", timeZone: "America/Fortaleza" })
+  );
+}
+
 async function runScenario(scenario: Scenario): Promise<{ passed: number; failed: number; details: string[] }> {
   const telefone = scenario.telefone ?? "5583999990000";
   const state = createInitialState(telefone);
@@ -151,7 +158,7 @@ async function runScenario(scenario: Scenario): Promise<{ passed: number; failed
   let lastTransferMotivo: string | undefined;
   let transferencias = 0;
 
-  for (const [i, msg] of scenario.mensagens.entries()) {
+  for (const [i, msg] of scenario.mensagens.map(comDatas).entries()) {
     if (scenario.envelhecer_cotacoes_antes_da_ultima && !agenteApi && i === scenario.mensagens.length - 1) {
       for (const c of Object.values(state.cotacoes ?? {})) c.em = new Date(Date.now() - 2 * 3_600_000).toISOString();
     }

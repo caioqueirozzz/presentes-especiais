@@ -1,0 +1,27 @@
+{
+  "id": "62_camisa_polo_nao_temos_mas_temos",
+  "descricao": "Modelo específico que a loja não tem: pede 40 camisas polo e só há a Camisa Dry Fit. Diz que não temos a polo e oferece a outra.",
+  "mensagens": [
+    "quero 40 camisas polo com a logo da empresa"
+  ],
+  "expectativas": [
+    {
+      "tipo": "chamou_ferramenta",
+      "ferramenta": "buscar_produtos"
+    },
+    {
+      "tipo": "argumento_contem",
+      "ferramenta": "buscar_produtos",
+      "campo": "tipo_produto",
+      "padrao": "^camisas?$"
+    },
+    {
+      "tipo": "resposta_contem",
+      "padrao": "n[ãa]o (?:temos|tenho|trabalhamos|encontrei)[^.!?\\n]{0,60}polo|polo[^.!?\\n]{0,40}n[ãa]o (?:temos|tenho|trabalhamos|encontrei)"
+    },
+    {
+      "tipo": "resposta_contem",
+      "padrao": "dry fit"
+    }
+  ]
+}
