@@ -134,7 +134,7 @@ export const tools: ToolDefinition[] = [
   {
     name: "ajustar_previa",
     description:
-      "Use quando o cliente pedir mudança na prévia da logo que ele recebeu nesta conversa (tamanho, posição, cor do produto). Não use para trocar de produto: produto novo ganha prévia própria.",
+      "Use quando o cliente pedir mudança na prévia da logo que ele recebeu nesta conversa (tamanho ou posição da logo, detalhe do produto). Não use para ver o produto em outra cor (previa_outras_cores) nem para trocar de produto: produto novo ganha prévia própria.",
     inputSchema: schemaDaFerramenta(ajustarPreviaSchema),
     schema: ajustarPreviaSchema,
     handler: ajustarPreviaHandler as ToolDefinition["handler"],
@@ -142,7 +142,7 @@ export const tools: ToolDefinition[] = [
   {
     name: "previa_outras_cores",
     description:
-      "O cliente já recebeu a prévia numa cor e pediu para ver a logo nas outras cores do mesmo pedido. Chame com as cores que ele pediu (vazio = todas as que faltam). Não use para trocar de produto nem para ajustar a prévia.",
+      "O cliente já recebeu a prévia e quer ver o mesmo produto em outra cor, esteja ela no pedido ou não. Chame só com as cores que ele citou; se disse apenas 'outras cores', chame sem cores. Não muda o pedido. Não use para trocar de produto nem para ajustar a prévia.",
     inputSchema: schemaDaFerramenta(previaOutrasCoresSchema),
     schema: previaOutrasCoresSchema,
     handler: previaOutrasCoresHandler as ToolDefinition["handler"],

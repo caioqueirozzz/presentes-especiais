@@ -62,13 +62,13 @@ describe("transferência garantida pelo código", () => {
     setLacunaStore(new MemoryLacunaStore());
     const llm = new ScriptedLLM([
       toolUse("consultar_conhecimento", { pergunta: "qual a cor do céu de marte em julho?" }),
-      endTurn("Vou buscar as canecas para você."),
+      endTurn("Quantas canecas você precisa?"),
     ]);
 
     const r = await runTurn("quero canecas", state, llm, client, new Logger("t-garantida"));
 
     expect(r.transferred).toBe(false);
-    expect(r.response).toBe("Vou buscar as canecas para você.");
+    expect(r.response).toBe("Quantas canecas você precisa?");
     setLacunaStore(null);
   });
 
