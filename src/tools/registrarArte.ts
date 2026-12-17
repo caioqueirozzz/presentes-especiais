@@ -20,7 +20,7 @@ export function pedeReferencia(texto: string): boolean {
   return REFERENCIA.some((p) => p.test(t));
 }
 
-const ALLOWED_EXTENSIONS = [".png", ".jpg", ".jpeg", ".pdf", ".svg"];
+const ALLOWED_EXTENSIONS = [".png", ".jpg", ".jpeg", ".webp", ".pdf", ".svg"];
 
 export const registrarArteSchema = z.object({
   descricao_arquivo: z.string().describe("Nome ou descrição do arquivo de arte (ex: logo-empresa.png)"),

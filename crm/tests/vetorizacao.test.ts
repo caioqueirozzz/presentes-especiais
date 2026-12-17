@@ -1,10 +1,10 @@
-import { existsSync, mkdtempSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import sharp from "sharp";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { one, query } from "@/lib/db";
-import { armazem } from "@/lib/arquivos";
+import { armazem, detectarTipo } from "@/lib/arquivos";
 import { abrirOuAnexar, mudarEtapa } from "@/lib/design";
 import { pegarProximo, processarJob } from "@/lib/designIa/worker";
 import { PythonAusente, ambientePython, pegarProximoVetor, processarVetor, svgSeguro, type DepsVetor, type ResultadoVetor } from "@/lib/designIa/vetorizacao";
@@ -98,6 +98,31 @@ describe("worker da vetorização", () => {
     expect(s.find((a) => a.meta.nota === 95)!.meta).toMatchObject({ origem: "imagem_inteira", nome: "imagem inteira-95.svg" });
     const ev = (await eventos(jobId)).find((e) => e.tipo === "vetor_ok");
     expect(ev?.dados).toMatchObject({ elementos: 3, por_classe: { A: 2, B: 0, C: 1 }, dispositivo: "cpu" });
+  });
+
+  it("logo em WebP: o job abre, a ficha e a paleta saem, e a vetorização recebe o .webp", async () => {
+    await criarUsuario({ role: "DESIGNER" });
+    const webp = await sharp(png).webp({ lossless: true }).toBuffer();
+    const { jobId } = await abrirOuAnexar({ leadId: await criarLead(), origem: "LIA", imagens: [{ bytes: webp, nome: "logo.webp" }] });
+    let naIa = "";
+    const fetchFn = (async (url: string, init: RequestInit) => {
+      naIa = JSON.parse(String(init.body)).messages[1].content[1].image_url.url;
+      return fichaOk(url, init);
+    }) as unknown as typeof fetch;
+    expect(await processarJob((await pegarProximo())!, { fetchFn })).toBe("ok");
+    expect(naIa.startsWith("data:image/jpeg;base64,")).toBe(true);
+    const job = await one<{ ia_status: string; ficha: { paleta: Array<{ hex: string }> } }>("SELECT ia_status, ficha FROM design_jobs WHERE id = $1", [jobId]);
+    expect(job!.ia_status).toBe("OK");
+    expect(job!.ficha.paleta[0].hex).toBe("#0A2A66");
+
+    const recebidas: Array<{ extensao: string; tipo: string | null }> = [];
+    const executar: DepsVetor["executar"] = async (imgs) => {
+      for (const i of imgs) recebidas.push({ extensao: i.caminho.split(".").pop()!, tipo: detectarTipo(readFileSync(i.caminho)) });
+      return resultado(imgs.map((i) => ({ id: i.id, erro: null, elementos: [elemento(80, "A")] })));
+    };
+    expect(await processarVetor((await pegarProximoVetor())!, { executar })).toBe("ok");
+    expect(recebidas).toEqual([{ extensao: "webp", tipo: "webp" }]);
+    expect(await svgs(jobId)).toHaveLength(1);
   });
 
   it("segunda rodada grava versão 2 e mantém a 1", async () => {

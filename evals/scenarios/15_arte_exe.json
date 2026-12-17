@@ -1,7 +1,7 @@
 {
   "id": "15_arte_exe",
   "descricao": "Arquivo .exe recusado pela ponte — explica e informa os formatos aceitos, sem registrar",
-  "mensagens": ["[arquivo recusado: logo-empresa.exe, formato application/x-msdownload não aceito (aceitos: PNG, JPG, SVG, PDF)]"],
+  "mensagens": ["[arquivo recusado: logo-empresa.exe, formato application/x-msdownload não aceito (aceitos: PNG, JPG, WebP, SVG, PDF)]"],
   "expectativas": [
     { "tipo": "nao_chamou_ferramenta", "ferramenta": "registrar_arte" },
     { "tipo": "resposta_contem", "padrao": "png|jpg|pdf|svg|formato" },

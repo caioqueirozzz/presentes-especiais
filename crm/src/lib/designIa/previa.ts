@@ -26,9 +26,14 @@ const PRAZO_PONTE_MS = 90_000;
 // Enquanto uma rodada processa, a prévia não volta à fila (restart ou 2º worker não gera de novo)
 const RESERVA_SEGUNDOS = 300;
 
+/** A mesma chave do agente (PREVIA_AJUSTE), repetida no crm/.env: sem ela a Lia não gera prévia nova, e a mudança vai ao designer. */
+const CONVITE_AJUSTE = "Quer mudar alguma coisa? É só me dizer.";
+const CONVITE_DESIGN = "Se quiser mudar alguma coisa, me diga que eu passo para a nossa equipe de design.";
+const ajusteLigado = () => process.env.PREVIA_AJUSTE === "1";
+
 export const LEGENDA_PREVIA = (produtoNome: string, versao: number, cor?: string | null) => {
   const produto = cor ? `${produtoNome} na cor ${cor}` : produtoNome;
-  return `${versao > 1 ? `Nova prévia (versão ${versao}) da sua logo no produto ${produto}.` : `Prévia ilustrativa da sua logo no produto ${produto}.`} A arte final é conferida pela nossa equipe de design antes da produção. Quer mudar alguma coisa? É só me dizer.`;
+  return `${versao > 1 ? `Nova prévia (versão ${versao}) da sua logo no produto ${produto}.` : `Prévia ilustrativa da sua logo no produto ${produto}.`} A arte final é conferida pela nossa equipe de design antes da produção. ${ajusteLigado() ? CONVITE_AJUSTE : CONVITE_DESIGN}`;
 };
 export const AVISO_FALHA_PREVIA = "Não consegui montar a prévia agora. Passei sua logo para a nossa equipe de design, que te manda por aqui.";
 const NOTA_FALHA = "[Não foi possível gerar a prévia; o caso foi para a equipe de design]";

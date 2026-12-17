@@ -11,6 +11,7 @@ import { AgenteFalso } from "./helpers/agenteFalso.js";
 const CLIENTE = "5583999990000@c.us";
 const TEL = "5583999990000";
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
+const WEBP = "UklGRjoAAABXRUJQVlA4IC4AAADwAQCdASoCAAIAAUAmJaACdLoB+AAETAAA/u9RL/vvQG8n//aWfpWPpWP4VAAA";
 
 function montar(opcoes: Partial<OpcoesPonte> = {}) {
   const canal = new WhatsAppFalso();
@@ -298,6 +299,15 @@ describe("Ponte", () => {
       expect(m.arquivo).toMatchObject({ mime: "image/png", nome: "logo.png" });
     });
 
+    it("logo em WebP, mandada como documento, chega ao agente como arquivo", async () => {
+      const { canal, agente, ponte } = montar();
+      await ponte.receber(
+        canal.mensagem({ chatId: CLIENTE, texto: "", tipo: "midia", baixarMidia: async () => ({ mime: "image/webp", base64: WEBP, nome: "logo.webp" }) })
+      );
+      await vi.runAllTimersAsync();
+      expect(agente.lotes[0].mensagens[0].arquivo).toMatchObject({ mime: "image/webp", nome: "logo.webp" });
+    });
+
     it("arte recusada ou que não baixa vira texto para o agente", async () => {
       const { canal, agente, ponte } = montar();
       await ponte.receber(
@@ -320,7 +330,7 @@ describe("Ponte", () => {
       );
       await vi.runAllTimersAsync();
       expect(agente.lotes[0].mensagens.map((m) => m.texto)).toEqual([
-        "[arquivo recusado: video.mp4, formato video/mp4 não aceito (aceitos: PNG, JPG, SVG, PDF)]",
+        "[arquivo recusado: video.mp4, formato video/mp4 não aceito (aceitos: PNG, JPG, WebP, SVG, PDF)]",
         "[arquivo recusado: arquivo, não chegou por falha nossa ao baixar; não é o formato]",
       ]);
       expect(agente.lotes[0].mensagens.every((m) => m.arquivo === undefined)).toBe(true);

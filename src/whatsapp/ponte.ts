@@ -34,7 +34,7 @@ const ENTREGAS_PARCIAIS_GUARDADAS = 200;
 export const MSG_AUDIO_FALHOU = "Não consegui ouvir seu áudio direito. Pode me mandar por escrito?";
 const AUDIOS_POR_HORA = 20;
 export const MSG_INSTABILIDADE = "Estamos com uma instabilidade agora, mas já te respondemos por aqui. 🙏";
-const RECUSA_VIDEO = "[arquivo recusado: vídeo, formato não aceito (aceitos: PNG, JPG, SVG, PDF)]";
+const RECUSA_VIDEO = "[arquivo recusado: vídeo, formato não aceito (aceitos: PNG, JPG, WebP, SVG, PDF)]";
 
 export function alertaAgenteFora(minutos: number): string {
   return `⚠️ O agente não responde há ${minutos} min. Quem escrever recebe o aviso de instabilidade. Veja o terminal do agente.`;

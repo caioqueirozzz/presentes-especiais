@@ -53,6 +53,7 @@ beforeEach(async () => {
   process.env.OPENAI_API_KEY = "sk-teste";
   delete process.env.PREVIA_MODEL;
   delete process.env.PREVIA_QUALIDADE;
+  delete process.env.PREVIA_AJUSTE;
   return () => {
     process.env.OPENAI_API_KEY = OPENAI_KEY;
   };
@@ -72,14 +73,14 @@ function falsa(opcoes: { openai?: number; foto?: number } = {}) {
   return { fn, chamadas, openai: () => chamadas.filter((c) => c.url.includes("api.openai.com")) };
 }
 
-async function previa(p: { modo?: "ia" | "humano"; dono?: string } = {}) {
+async function previa(p: { modo?: "ia" | "humano"; dono?: string; logo?: { bytes: Buffer; nome: string } } = {}) {
   const leadId = await criarLead({ agentMode: p.modo ?? "ia", assignedTo: p.dono ?? null });
   const r = await criarPrevia({
     leadId,
     pedidoRef: "pedido-1",
     idempotencia: `k-${leadId}`,
     arteRef: "arte-1",
-    logo: { bytes: logo, nome: "logo.png" },
+    logo: p.logo ?? { bytes: logo, nome: "logo.png" },
     produto: { id: "prod-1", nome: "Camisa Dray Fit", imagemUrl: FOTO },
   });
   return { leadId, previaId: r.previaId };
@@ -106,10 +107,21 @@ describe("funções puras", () => {
     expect(montarPrompt({ produtoNome: "Camisa", posicao: "nas costas", cor: "Preta" })).toMatch(/estampa nas costas[\s\S]*Produto na cor Preta/);
   });
 
-  it("LEGENDA_PREVIA da versão 1 e da 2", () => {
+  const ILUSTRATIVA = "Prévia ilustrativa da sua logo no produto Camisa Dray Fit. A arte final é conferida pela nossa equipe de design antes da produção.";
+
+  it("LEGENDA_PREVIA com o ajuste ligado convida a pedir a mudança", () => {
+    process.env.PREVIA_AJUSTE = "1";
+    expect(LEGENDA_PREVIA("Camisa Dray Fit", 1)).toBe(`${ILUSTRATIVA} Quer mudar alguma coisa? É só me dizer.`);
+  });
+
+  it.each([undefined, "", "0"])("LEGENDA_PREVIA com o ajuste desligado (%j) diz que a mudança vai para o design", (valor) => {
+    if (valor !== undefined) process.env.PREVIA_AJUSTE = valor;
     expect(LEGENDA_PREVIA("Camisa Dray Fit", 1)).toBe(
-      "Prévia ilustrativa da sua logo no produto Camisa Dray Fit. A arte final é conferida pela nossa equipe de design antes da produção. Quer mudar alguma coisa? É só me dizer."
+      `${ILUSTRATIVA} Se quiser mudar alguma coisa, me diga que eu passo para a nossa equipe de design.`
     );
+  });
+
+  it("LEGENDA_PREVIA da versão 2", () => {
     expect(LEGENDA_PREVIA("Camisa Dray Fit", 2)).toMatch(/^Nova prévia \(versão 2\) da sua logo no produto Camisa Dray Fit\. A arte final/);
   });
 });
@@ -169,6 +181,29 @@ describe("processarPrevia", () => {
     expect(oa.form!.get("model")).toBe("gpt-image-2.6-flare");
     expect(oa.form!.get("quality")).toBe("low");
     expect(oa.form!.getAll("image[]")).toHaveLength(2);
+  });
+
+  it.each([
+    ["1", "Quer mudar alguma coisa? É só me dizer."],
+    ["", "Se quiser mudar alguma coisa, me diga que eu passo para a nossa equipe de design."],
+  ])("com PREVIA_AJUSTE=%j, o cliente e o histórico da Lia recebem a mesma legenda", async (valor, fim) => {
+    process.env.PREVIA_AJUSTE = valor;
+    await previa();
+    await processarPrevia(await pegar(), { fetchFn: falsa().fn });
+    const { legenda, nota } = ponte.chamadas[0].body as { legenda: string; nota: string };
+    expect(legenda.endsWith(fim)).toBe(true);
+    expect(nota.endsWith(`Legenda: "${legenda}"]`)).toBe(true);
+  });
+
+  it("logo em WebP: a prévia sai e o modelo recebe a logo em PNG", async () => {
+    const webp = await sharp(logo).webp().toBuffer();
+    const { previaId } = await previa({ logo: { bytes: webp, nome: "logo.webp" } });
+    expect(String((await ler(previaId))!.logo_arquivo)).toMatch(/\.webp$/);
+    const f = falsa();
+    expect(await processarPrevia(await pegar(), { fetchFn: f.fn })).toBe("enviada");
+    const enviada = f.openai()[0].form!.getAll("image[]")[1] as Blob;
+    const meta = await sharp(Buffer.from(await enviada.arrayBuffer())).metadata();
+    expect(meta).toMatchObject({ format: "png", width: 120, height: 60 });
   });
 
   it("ajuste manda a prévia anterior como primeira imagem", async () => {

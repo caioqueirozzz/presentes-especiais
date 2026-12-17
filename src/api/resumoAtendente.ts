@@ -45,7 +45,7 @@ export function formatarAvisoTransferencia(
   // Fora do cabeçalho, mas não se perde: pode ter um detalhe que a ficha não traz.
   if (soAFicha && resumo.observacao) linhas.push(`Nota do agente (confira com a ficha): ${resumo.observacao}`);
   if (resumo.artes_registradas.length > 0) linhas.push(`Artes: ${resumo.artes_registradas.join(", ")}`);
-  if (resumo.previa_enviada) linhas.push(PREVIA_ILUSTRATIVA_ATENDENTE);
+  if (resumo.previa_enviada && !resumo.observacao?.includes(PREVIA_ILUSTRATIVA_ATENDENTE)) linhas.push(PREVIA_ILUSTRATIVA_ATENDENTE);
   if (resumo.ultimas_mensagens) {
     linhas.push(
       "",

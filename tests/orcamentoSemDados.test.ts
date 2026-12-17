@@ -225,6 +225,10 @@ describe("prévia aprovada como arte final (SP-26 de 03/12)", () => {
       endTurn("Arte aprovada!"),
     ]), new MockBrindeMeClient(), new Logger(state.conversaId));
     expect(r.response).toBe(`${MENSAGEM_ORCAMENTO_PARA_EMITIR} ${PREVIA_ILUSTRATIVA_CLIENTE}`);
-    expect(formatarAvisoTransferencia("5583999990000", r.transferencia!)).toContain(PREVIA_ILUSTRATIVA_ATENDENTE);
+    const aviso = formatarAvisoTransferencia("5583999990000", r.transferencia!);
+    expect(aviso).toContain(PREVIA_ILUSTRATIVA_ATENDENTE);
+    expect(aviso).not.toContain("arte aprovada");
+    // É o que o CRM mostra ao atendente
+    expect(state.ultimaTransferencia!.observacao).toBe(`prévia aprovada. ${PREVIA_ILUSTRATIVA_ATENDENTE}`);
   });
 });
