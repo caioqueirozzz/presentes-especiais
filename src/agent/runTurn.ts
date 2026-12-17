@@ -3,6 +3,8 @@ import { semRepetirCartoes, textoDosCartoes, type Cartao } from "../tools/cartao
 import { join, dirname } from "path";
 import { fileURLToPath } from "url";
 import type { LLMProvider, LLMMessage } from "../llm/types.js";
+import { tipoDito } from "./dadosDoCliente.js";
+import { novoPedidoIndevido } from "./novoPedido.js";
 import type { ConversationState, Mensagem } from "./state.js";
 import { addMessage, marcaDaMensagem, marcaUltimaMensagemCliente, mensagensDoPedido } from "./state.js";
 import { tools, toolMap } from "../tools/index.js";
@@ -280,6 +282,19 @@ function itemDePedidoAnterior(state: ConversationState, itens: { subproduto_id: 
   return itens.some((i) => deAntes.has(i.subproduto_id) && !mostrados.has(i.subproduto_id) && !mostrados.has(state.subprodutoParaProduto[i.subproduto_id]));
 }
 
+/** PF/PJ tem de ter sinal numa mensagem do cliente (ou já estar guardado): o modelo registrava o tipo sem ele dizer (02/12). */
+function tipoDoCliente(state: ConversationState, tipo: "PF" | "PJ"): boolean {
+  return state.cliente.tipo === tipo || state.historico.some((m) => m.role === "user" && tipoDito(m.content) === tipo);
+}
+
+/** A ocasião tem de ter ao menos uma palavra escrita pelo cliente (ou já estar guardada). */
+function ocasiaoDoCliente(state: ConversationState, ocasiao: string): boolean {
+  if (state.necessidade.ocasiao && normalizado(state.necessidade.ocasiao) === normalizado(ocasiao)) return true;
+  const ditas = palavras(ocasiao).filter((p) => p.length >= 4);
+  const doCliente = state.historico.filter((m) => m.role === "user").flatMap((m) => palavras(m.content));
+  return ditas.some((d) => doCliente.some((c) => c.length >= 4 && (c.includes(d) || d.includes(c))));
+}
+
 const palavras = (t: string) => normalizado(t).trim().split(" ").filter((p) => p.length >= 3);
 
 const chaveDaEntrada = (dados: unknown) =>
@@ -465,6 +480,13 @@ export async function runTurn(
             instrucao_ao_agente: "O cliente está escolhendo entre as opções mostradas: não é um pedido novo. Pergunte qual delas ele quer, citando cada uma pelo nome.",
           };
           error = "pedido_em_andamento";
+        } else if (toolName === "iniciar_novo_pedido" && novoPedidoIndevido(state)) {
+          output = {
+            erro: "pedido_em_andamento",
+            instrucao_ao_agente:
+              "O cliente ainda está neste pedido: mandar logo, nome, cor ou pedir o orçamento não abre pedido novo. Siga no pedido atual.",
+          };
+          error = "pedido_em_andamento";
         } else if (toolName === "preparar_orcamento" && perguntasDeDesignLiberadas(state, score) && (await temSinalDeArte(state))) {
           // O resumo bloqueia a pergunta (D5) e o turno seguinte é o "pode enviar": sem isto ela nunca sai (fumaça de 30/11)
           output = {
@@ -502,11 +524,30 @@ export async function runTurn(
               "O cliente não escreveu esse nome nesta conversa (o nome do perfil do WhatsApp não vale para o orçamento). Peça o nome dele (ou o da empresa, se for PJ) e chame preparar_orcamento de novo com o nome que ele der.",
           };
           error = "nome_nao_informado";
+        } else if (toolName === "preparar_orcamento" && !tipoDoCliente(state, (entrada.data as { tipo: "PF" | "PJ" }).tipo)) {
+          // Depois de escolha e nome: a pergunta de PF/PJ só sai quando é o que falta para a estimativa.
+          output = {
+            erro: "tipo_nao_informado",
+            instrucao_ao_agente:
+              "O cliente não disse se compra como pessoa física ou jurídica. Pergunte a ele e chame preparar_orcamento de novo com a resposta.",
+          };
+          error = "tipo_nao_informado";
         } else {
           const dados = entrada.data as { email?: string; nome?: string };
           if (toolName === "registrar_contexto" && dados.nome?.trim() && !nomeDoCliente(state, dados.nome)) {
             logger.log({ type: "state_change", change: "nome_nao_informado_removido" });
             delete dados.nome;
+          }
+          if (toolName === "registrar_contexto") {
+            const contexto = entrada.data as { tipo_cliente?: "PF" | "PJ"; ocasiao?: string };
+            if (contexto.tipo_cliente && !tipoDoCliente(state, contexto.tipo_cliente)) {
+              logger.log({ type: "state_change", change: "tipo_nao_informado_removido" });
+              delete contexto.tipo_cliente;
+            }
+            if (contexto.ocasiao?.trim() && !ocasiaoDoCliente(state, contexto.ocasiao)) {
+              logger.log({ type: "state_change", change: "ocasiao_nao_informada_removida" });
+              delete contexto.ocasiao;
+            }
           }
           if (toolName === "preparar_orcamento" && dados.email && !emailDoCliente(state, dados.email)) {
             // E-mail que o cliente não escreveu (inventado, "", "indisponivel": eval 39 e SP-01 de 01/12) sai: a estimativa vai sem ele.

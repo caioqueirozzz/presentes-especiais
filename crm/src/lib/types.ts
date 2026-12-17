@@ -35,6 +35,8 @@ export interface LeadQualification {
   personalizacao?: string | null;
   artes?: number;
   motivo_transferencia?: string | null;
+  /** O pedido a que a estimativa pertence (o mesmo pedido_ref do job de design) */
+  pedido_ref?: string | null;
 }
 
 export interface Lead {

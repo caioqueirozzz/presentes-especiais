@@ -103,7 +103,7 @@ describe("H1 — fluxos completos", () => {
       }),
       endTurn("Resumo pronto.")
     );
-    await b.enviar("100 canecas pretas, Maria Souza, maria@teste.com");
+    await b.enviar("100 canecas pretas, PF, Maria Souza, maria@teste.com");
 
     const conversa = await b.repo.carregar(TEL);
     const pendente = conversa.estado.fichaPedido!;
@@ -153,7 +153,7 @@ describe("H1 — fluxos completos", () => {
       }),
       endTurn("Resumo: 30 garrafas pretas. Confirma?")
     );
-    await antes.enviar("30 garrafas térmicas pretas, Carlos Lima, carlos@teste.com");
+    await antes.enviar("30 garrafas térmicas pretas, PF, Carlos Lima, carlos@teste.com");
 
     // Processo novo, mesmo disco: a conversa volta do arquivo.
     const depois = await montarBancada({ armazem });

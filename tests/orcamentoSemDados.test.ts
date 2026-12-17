@@ -26,7 +26,7 @@ describe("preparar_orcamento só com o e-mail que o cliente deu (eval 39; desde 
       preparar("cliente@example.com"),
       endTurn("Me passa seu nome e e-mail?"),
     ]);
-    await runTurn("Quero orçamento de 50 canecas brancas", state, llm, new MockBrindeMeClient(), new Logger(state.conversaId));
+    await runTurn("Quero orçamento de 50 canecas brancas, PF", state, llm, new MockBrindeMeClient(), new Logger(state.conversaId));
     const resultado = JSON.stringify(llm.seen[2].at(-1));
     expect(resultado).toContain("estimativa_pronta");
     expect(resultado).toContain("e-mail");
@@ -197,7 +197,7 @@ describe("resumo reescrito pelo modelo sem o aviso de preço (SP-27 de 03/12)", 
       toolUse("preparar_orcamento", { tipo: "PF", nome: "Cliente", itens: [{ subproduto_id: "sub-001-branco", quantidade: 50 }] }),
       endTurn("Resumo: 50 canecas. Prazo desejado: 20/12. Me passa seu e-mail?"),
     ]);
-    const r = await runTurn("Quero orçamento de 50 canecas brancas, sou Cliente", state, llm, new MockBrindeMeClient(), new Logger(state.conversaId));
+    const r = await runTurn("Quero orçamento de 50 canecas brancas, PF, sou Cliente", state, llm, new MockBrindeMeClient(), new Logger(state.conversaId));
     expect(r.response).toContain(AVISO_ESTIMATIVA);
   });
 });

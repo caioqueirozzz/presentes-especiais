@@ -31,7 +31,7 @@ export class FalhaIa extends Error {
 }
 
 export const PROMPT_FICHA =
-  'Você descreve imagens de referência de uniformes e brindes para um designer. Descreva só o que se vê. Não invente texto, marca ou cor que não esteja na imagem. Se não tiver certeza, deixe o campo nulo e explique em "observacoes". Resuma o pedido do cliente em "briefing", em 3 a 5 linhas, sem telefone, e-mail ou dado de pagamento.';
+  'Você descreve imagens de referência de uniformes e brindes para um designer. Descreva só o que se vê. Não invente texto, marca ou cor que não esteja na imagem. Se não tiver certeza, deixe o campo nulo e explique em "observacoes". Resuma o pedido do cliente em "briefing", em 3 a 5 linhas, sem telefone, e-mail ou dado de pagamento. Não cite preços nem valores no briefing: o sistema os acrescenta.';
 
 const texto = { type: "string" };
 const textoOuNulo = { type: ["string", "null"] };

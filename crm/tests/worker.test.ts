@@ -1,3 +1,4 @@
+import { SEM_ESTIMATIVA } from "@/lib/designIa/valores";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -74,7 +75,7 @@ describe("worker do kit de partida", () => {
     expect(pego).toMatchObject({ id: jobId, tentativa: 1 });
     expect(await processarJob(pego!, { fetchFn: ok() })).toBe("ok");
     const j = await ler(jobId);
-    expect(j).toMatchObject({ stage: "NA_FILA", ia_status: "OK", briefing: FICHA.briefing });
+    expect(j).toMatchObject({ stage: "NA_FILA", ia_status: "OK", briefing: `${FICHA.briefing}\n${SEM_ESTIMATIVA}` });
     expect(j!.designer_id).toBeTruthy();
     expect(j!.ficha).toMatchObject({ peca: "camisa polo", imagem_analisada: { largura: 200, altura: 100 } });
     expect((j!.ficha.paleta as Array<{ hex: string }>)[0].hex).toBe("#0A2A66");

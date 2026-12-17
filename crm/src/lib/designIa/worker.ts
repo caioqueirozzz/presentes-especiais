@@ -4,6 +4,8 @@ import { mudarEtapaTx, registrarEvento } from "@/lib/design";
 import { armazem } from "@/lib/arquivos";
 import { calcularPaleta } from "./paleta";
 import { FalhaIa, gerarFicha, modeloIa } from "./ficha";
+import { comValores } from "./valores";
+import type { LeadQualification } from "@/lib/types";
 
 type JobDaFila = { id: string; lead_id: string; tentativa: number };
 type Resultado = "ok" | "nova_tentativa" | "falhou" | "descartado";
@@ -58,6 +60,22 @@ async function conversaDoLead(leadId: string, jobId: string): Promise<string> {
     .join("\n");
 }
 
+/**
+ * A estimativa guardada no lead é a do pedido em curso. Vale para o job desse pedido; sem pedido_ref dos dois lados,
+ * para o job mais recente do lead. undefined = o job é de outro pedido e fica sem linha de valores.
+ */
+async function estimativaDoJob(leadId: string, jobId: string): Promise<LeadQualification | null | undefined> {
+  const [r] = await query<{ qualification: LeadQualification | null; pedido_ref: string | null; recente: boolean }>(
+    `SELECT l.qualification, j.pedido_ref,
+       j.id = (SELECT id FROM design_jobs WHERE lead_id = $1 ORDER BY created_at DESC, id DESC LIMIT 1) AS recente
+     FROM design_jobs j JOIN leads l ON l.id = j.lead_id WHERE j.id = $2 AND j.lead_id = $1`,
+    [leadId, jobId]
+  );
+  if (!r) return undefined;
+  const doPedido = r.pedido_ref && r.qualification?.pedido_ref ? r.pedido_ref === r.qualification.pedido_ref : r.recente;
+  return doPedido ? r.qualification : undefined;
+}
+
 export async function processarJob(job: JobDaFila, deps: Deps = {}): Promise<Resultado> {
   const inicio = Date.now();
   const log = (etapa: Resultado, extra: Record<string, unknown> = {}) => {
@@ -81,8 +99,10 @@ export async function processarJob(job: JobDaFila, deps: Deps = {}): Promise<Res
     const paleta = await calcularPaleta(imagens[0]);
     const ficha = { ...r.ficha, paleta, imagem_analisada: r.imagem_analisada };
     const tokens = { input_tokens: r.input_tokens, output_tokens: r.output_tokens };
+    const estimativa = await estimativaDoJob(job.lead_id, job.id);
+    const briefing = estimativa === undefined ? r.ficha.briefing : comValores(r.ficha.briefing, estimativa);
 
-    const gravou = await comGuarda(job, `ficha = $3::jsonb, briefing = $4, ia_status = 'OK', ${PEDIR_VETOR}`, [JSON.stringify(ficha), r.ficha.briefing], async (tx) => {
+    const gravou = await comGuarda(job, `ficha = $3::jsonb, briefing = $4, ia_status = 'OK', ${PEDIR_VETOR}`, [JSON.stringify(ficha), briefing], async (tx) => {
       await registrarEvento(tx, job.id, null, "ia_ok", { ...tokens, modelo: r.modelo, ms: Date.now() - inicio });
       await mudarEtapaTx(tx, job.id, "NA_FILA", null);
     });
