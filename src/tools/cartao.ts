@@ -122,6 +122,11 @@ export function semRepetirCartoes(texto: string): string {
   return limpo || SO_PERGUNTA;
 }
 
+/** O texto traz um produto escrito à mão (título ou preço do cartão), não só um rótulo solto como "Quantidade: 50". */
+export function temProdutoRedigitado(texto: string): boolean {
+  return texto.split("\n").some((l) => TOPICO_DE_PRODUTO.test(l) || (LINHA_DE_LEGENDA.test(l) && !TITULO.test(l)));
+}
+
 /** URL ruim derrubaria o parse da resposta na ponte e o turno inteiro: aí o cartão vai como texto. */
 export function itensDosCartoes(cartoes: Cartao[]): ItemResposta[] {
   return cartoes.map((c) => (urlDeImagem(c.imagem_url) ? { imagem_url: c.imagem_url, legenda: c.legenda } : c.legenda));

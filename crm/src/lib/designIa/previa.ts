@@ -39,6 +39,7 @@ export const AVISO_FALHA_PREVIA = "Não consegui montar a prévia agora. Passei 
 const NOTA_FALHA = "[Não foi possível gerar a prévia; o caso foi para a equipe de design]";
 
 export function montarPrompt(p: { produtoNome: string; posicao?: string | null; cor?: string | null; instrucao?: string | null }): string {
+  if (p.instrucao) return promptDeRevisao({ ...p, instrucao: p.instrucao });
   const posicao = p.posicao ? p.posicao : "na posição mais comum para esse tipo de produto (centro do peito em camisas, na lateral em canecas e copos)";
   return [
     `Mockup de produto para um cliente. Primeira imagem: o produto (${p.produtoNome}). Segunda imagem: a logo do cliente.`,
@@ -46,7 +47,23 @@ export function montarPrompt(p: { produtoNome: string; posicao?: string | null; 
     "Copie a logo exatamente: mesmas formas, cores e texto, letra por letra. Não redesenhe, não traduza e não reescreva o texto da logo.",
     "Remova do produto qualquer outra estampa, marca ou texto que já esteja nele, e troque o fundo por um fundo liso e claro, sem outros produtos. Mantenha o formato, o caimento e o enquadramento do produto.",
     ...(p.cor ? [`Produto na cor ${p.cor}.`] : []),
-    ...(p.instrucao ? [`Esta é uma revisão da prévia da primeira imagem. Mude só isto: ${p.instrucao}. Mantenha todo o resto.`] : []),
+  ].join("\n");
+}
+
+/**
+ * A revisão não repete as regras da 1ª prévia: "Produto na cor Azul" e "tamanho proporcional" contradiziam "inox prateado,
+ * logo maior", e a v2 saía igual à v1 (08/12). O pedido vem primeiro, um item por mudança (a Lia separa com ";").
+ */
+function promptDeRevisao(p: { produtoNome: string; cor?: string | null; instrucao: string }): string {
+  const mudancas = p.instrucao.split(/[;\n]+/).map((m) => m.trim().replace(/\.$/, "")).filter(Boolean);
+  return [
+    `Revisão de um mockup. Primeira imagem: a prévia atual do produto (${p.produtoNome}), já com a logo aplicada. Segunda imagem: a logo original do cliente.`,
+    "O cliente pediu as mudanças abaixo. Faça todas, de um jeito que se note ao comparar com a prévia atual:",
+    ...mudancas.map((m, i) => `${i + 1}. ${m}`),
+    "Esses pedidos valem mais do que qualquer regra a seguir.",
+    ...(p.cor ? [`Cor base do produto: ${p.cor}, exceto nas partes que os pedidos mudam.`] : []),
+    "Copie a logo da segunda imagem exatamente: mesmas formas, cores e texto, letra por letra, uma vez só, no lugar da que está na prévia.",
+    "O que os pedidos não mencionam continua como na prévia atual: produto, formato, enquadramento e fundo.",
   ].join("\n");
 }
 
