@@ -77,6 +77,24 @@ describe("produtosParaPrevia", () => {
     expect(produtosParaPrevia(estado())).toEqual([{ id: "prod-001", nome: "Caneca de Porcelana Personalizada" }]);
   });
 
+  it("sem ficha, vale a escolha guardada; a cor em texto vence o id vizinho (teste ao vivo de 21/12)", () => {
+    const s = estado();
+    s.produtosDetalhados![0].cores = [{ subproduto_id: "sub-b", cor: "Branco" }, { subproduto_id: "sub-a", cor: "Azul" }];
+    s.escolhidosSemFicha = [{ subproduto_id: "sub-a" }];
+    expect(produtosParaPrevia(s)).toEqual([{ id: "prod-001", nome: "Caneca de Porcelana Personalizada", cor: "Azul" }]);
+    s.escolhidosSemFicha = [{ subproduto_id: "sub-b", cor: "azul" }];
+    expect(produtosParaPrevia(s)[0].cor).toBe("Azul");
+  });
+
+  it("a ficha vence a escolha guardada", () => {
+    const s = estado();
+    s.produtosDetalhados![0].cores = [{ subproduto_id: "sub-a", cor: "Azul" }];
+    s.escolhidosSemFicha = [{ subproduto_id: "sub-a" }];
+    s.subprodutoParaProduto = { "sub-b": "prod-001" };
+    ficha(s, [{ subproduto_id: "sub-b", cor: "Branco", nome_produto: "Caneca" }]);
+    expect(produtosParaPrevia(s)).toEqual([{ id: "prod-001", nome: "Caneca", cor: "Branco" }]);
+  });
+
   it("2 detalhados sem orçamento dá null", () => {
     const s = estado();
     s.produtosDetalhados!.push({ id: "prod-002", nome: "Squeeze", cores: [] });
@@ -310,6 +328,13 @@ describe("iniciar_novo_pedido", () => {
     s.coresPedidasNaPrevia = ["Prata"];
     await iniciarNovoPedidoHandler({}, s, new MockBrindeMeClient());
     expect(s.coresPedidasNaPrevia).toBeUndefined();
+  });
+
+  it("zera a escolha guardada sem ficha", async () => {
+    const s = estado();
+    s.escolhidosSemFicha = [{ subproduto_id: "sub-a", cor: "Azul" }];
+    await iniciarNovoPedidoHandler({}, s, new MockBrindeMeClient());
+    expect(s.escolhidosSemFicha).toBeUndefined();
   });
 
   it("zera previas", async () => {

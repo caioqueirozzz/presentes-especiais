@@ -600,6 +600,9 @@ export async function runTurn(
           }
         }
 
+        if (error === "nome_nao_informado" || error === "tipo_nao_informado") {
+          state.escolhidosSemFicha = (entrada!.data as { itens: { subproduto_id: string; cor?: string }[] }).itens.map((i) => ({ subproduto_id: i.subproduto_id, cor: i.cor }));
+        }
         if (toolName === "preparar_orcamento" && (output as { status?: unknown } | null)?.status === "estimativa_pronta") estimativaNoTurno = true;
         if (toolName === "ajustar_previa") {
           const o = output as { status?: unknown; mensagem?: unknown } | null;
