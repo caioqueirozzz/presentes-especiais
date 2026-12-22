@@ -13,7 +13,7 @@ import { ScriptedLLM, endTurn } from "./helpers/llmRoteirizado.js";
 
 const TEL = "5583999990000";
 const LINHA =
-  "Se o cliente pedir mudança na prévia que recebeu (logo maior, outra posição, outra cor), chame ajustar_previa com o pedido em uma frase. Troca de produto não é ajuste.";
+  "Se o cliente pedir mudança na prévia que recebeu (logo maior, outra posição, um detalhe do produto), chame ajustar_previa com uma mudança por item. Para ver o produto em outra cor, chame previa_outras_cores. Troca de produto não é ajuste.";
 
 function estado(pedidas = 1): ConversationState {
   const s = createInitialState(TEL);
