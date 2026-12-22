@@ -72,6 +72,7 @@ describe("mappers — produto", () => {
   it("marca detalhe_carregado=true e traz os campos completos no detalhe", () => {
     const p = mapProduct(PRODUTO_DETALHE);
     expect(p.detalhe_carregado).toBe(true);
+    expect(p.subproducts[0].image_url).toBe("https://cdn.brinde.me/s/preto.jpg");
     expect(p.min_quantity).toBe(20);
     expect(p.categories[0].name).toBe("Canetas");
     expect(p.subproducts).toHaveLength(1);

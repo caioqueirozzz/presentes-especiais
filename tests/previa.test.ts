@@ -240,6 +240,22 @@ describe("pedirPreviaNoFimDoTurno", () => {
     expect(pedidos).toHaveLength(0);
   });
 
+  it("usa a foto da cor pedida; cor sem foto própria fica com a de capa", async () => {
+    const client = new MockBrindeMeClient();
+    const produto = await client.getProduct("prod-001");
+    const [branco, preto] = produto.subproducts;
+    vi.spyOn(client, "getProduct").mockResolvedValue({ ...produto, subproducts: [{ ...branco, image_url: undefined }, { ...preto, image_url: "https://cdn.brinde.me/preto.webp" }] });
+    const s = estado();
+    s.produtosDetalhados![0].cores = [{ subproduto_id: preto.id, cor: "Preto" }, { subproduto_id: branco.id, cor: "Branco" }];
+    s.escolhidosSemFicha = [{ subproduto_id: preto.id, cor: "Preto" }, { subproduto_id: branco.id, cor: "Branco" }];
+    s.coresPedidasNaPrevia = ["Branco"];
+    await pedirPreviaNoFimDoTurno(s, client, log());
+    expect(pedidos.map((p) => [p.produto.cor, p.produto.imagemUrl])).toEqual([
+      ["Preto", "https://cdn.brinde.me/preto.webp"],
+      ["Branco", produto.images[0].url],
+    ]);
+  });
+
   it("catálogo fora: null", async () => {
     const client = new MockBrindeMeClient();
     vi.spyOn(client, "getProduct").mockRejectedValue(new Error("fora"));

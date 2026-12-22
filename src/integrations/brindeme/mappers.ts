@@ -103,6 +103,7 @@ export function mapSubproduct(raw: Json): Subproduct {
     sku: str(raw.sku),
     status: bool(raw.status),
     color: colorName,
+    image_url: imageUrl(raw.image) ?? undefined,
     stock: num(raw.stock),
     prices: mapPrices(raw.prices),
   };

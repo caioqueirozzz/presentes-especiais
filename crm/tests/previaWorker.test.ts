@@ -109,6 +109,11 @@ describe("funções puras", () => {
     expect(p).toContain("1. logo maior");
   });
 
+  it("montarPrompt com cor: foto que já está na cor não é repintada (garrafa preta de 21/12 saiu sem o inox)", () => {
+    expect(montarPrompt({ produtoNome: "Garrafa Térmica", cor: "Preto" })).toMatch(/já mostra essa versão, não mude nenhuma cor/);
+    expect(montarPrompt({ produtoNome: "Garrafa Térmica" })).not.toContain("não mude nenhuma cor");
+  });
+
   it("montarPrompt sem posição usa a posição padrão; com cor, pede a cor", () => {
     expect(montarPrompt({ produtoNome: "Caneca" })).toContain("na posição mais comum para esse tipo de produto");
     expect(montarPrompt({ produtoNome: "Camisa", posicao: "nas costas", cor: "Preta" })).toMatch(/estampa nas costas[\s\S]*Produto na cor Preta/);

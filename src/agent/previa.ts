@@ -141,13 +141,14 @@ export async function pedirPreviaNoFimDoTurno(state: ConversationState, client: 
   if (state.canal !== "whatsapp" || state.modo !== "ia") return null;
   const arte = arteParaPrevia(state);
   if (!arte) return null;
-  const fotos = new Map<string, Promise<string | undefined>>();
+  const catalogo = new Map<string, ReturnType<BrindeMeClient["getProduct"]>>();
   const pedidas: Produto[] = [];
   for (const produto of produtosParaPrevia(state)) {
     if (jaPedida(state, arte.arteRef, produto.id, produto.cor)) continue;
     try {
-      if (!fotos.has(produto.id)) fotos.set(produto.id, client.getProduct(produto.id).then((p) => p.images?.[0]?.url));
-      const imagemUrl = await fotos.get(produto.id);
+      if (!catalogo.has(produto.id)) catalogo.set(produto.id, client.getProduct(produto.id));
+      const p = await catalogo.get(produto.id)!;
+      const imagemUrl = p.subproducts.find((s) => s.image_url && mesmaCor(s.color, produto.cor))?.image_url ?? p.images?.[0]?.url;
       if (!imagemUrl) {
         logger.log({ type: "state_change", change: "previa_sem_foto" });
         continue;
