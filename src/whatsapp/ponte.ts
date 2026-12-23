@@ -93,7 +93,7 @@ export interface OpcoesPonte {
 type ResultadoEntrega = "entregue" | "vazio" | "descartado" | "pendente";
 
 /** O agente trata estes colchetes como aviso do sistema; digitados pelo cliente, chegam marcados. */
-const MARCADOR_DO_SISTEMA = /\[(?=\s*(?:arquivo|atendente|imagem|in[íi]cio do trecho))/gi;
+const MARCADOR_DO_SISTEMA = /\[(?=\s*(?:arquivo|atendente|aviso|imagem|in[íi]cio do trecho|n[ãa]o foi poss[íi]vel|pr[ée]via))/gi;
 
 export function neutralizarMarcadores(texto: string): string {
   return texto.replace(MARCADOR_DO_SISTEMA, "(o cliente escreveu) [");
