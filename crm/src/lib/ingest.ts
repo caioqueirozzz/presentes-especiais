@@ -87,6 +87,8 @@ export function scoreConversation(state: AgentState, now = Date.now()): Scoring 
   const n = state.necessidade ?? {};
   const c = state.cliente ?? {};
   const ficha = state.fichaPedido?.resumo ?? state.orcamentoEnviado;
+  // O cliente pode trocar a quantidade depois da triagem: com um item só, vale a da ficha
+  const quantidade = ficha?.itens?.length === 1 ? ficha.itens[0].quantidade : n.quantidade;
   const produtos = state.produtosDiscutidos ?? [];
   const historico = state.historico ?? [];
   const msgsCliente = historico.filter((m) => m.role === "user").length;
@@ -97,7 +99,7 @@ export function scoreConversation(state: AgentState, now = Date.now()): Scoring 
   if (c.email) pontos += 5;
   if (c.tipo ?? ficha?.tipo) pontos += 10;
   if (n.ocasiao) pontos += 8;
-  if (n.quantidade) pontos += 10 + (n.quantidade >= 100 ? 5 : 0) + (n.quantidade >= 500 ? 5 : 0);
+  if (quantidade) pontos += 10 + (quantidade >= 100 ? 5 : 0) + (quantidade >= 500 ? 5 : 0);
   if (n.orcamentoTotal || n.precoMaxUnitario) pontos += 8;
   if (n.dataLimite || ficha?.prazo_desejado) pontos += 8;
   if (produtos.length > 0 || ficha?.itens?.length) pontos += 8;
@@ -111,11 +113,11 @@ export function scoreConversation(state: AgentState, now = Date.now()): Scoring 
   const temperatura = ficha ? "quente" : msgsCliente === 0 || parado ? "frio" : "morno";
   const score = FAIXA[temperatura] + Math.round(completude * LARGURA[temperatura]);
 
-  const total = ficha?.total_estimado ?? (n.orcamentoTotal || (n.quantidade && n.precoMaxUnitario ? n.quantidade * n.precoMaxUnitario : null));
+  const total = ficha?.total_estimado ?? (n.orcamentoTotal || (quantidade && n.precoMaxUnitario ? quantidade * n.precoMaxUnitario : null));
 
   const qualification: LeadQualification = {
     ocasiao: n.ocasiao ?? null,
-    quantidade: n.quantidade ?? null,
+    quantidade: quantidade ?? null,
     preco_max_unitario: n.precoMaxUnitario ?? null,
     orcamento_total: n.orcamentoTotal ?? null,
     data_limite: n.dataLimite ?? ficha?.prazo_desejado ?? null,
@@ -136,7 +138,7 @@ export function scoreConversation(state: AgentState, now = Date.now()): Scoring 
   const status: QualificationStatus = ficha ? "QUALIFIED" : msgsCliente > 0 ? "IN_PROGRESS" : "NONE";
 
   const parts: string[] = [];
-  if (n.quantidade) parts.push(`${n.quantidade} un.`);
+  if (quantidade) parts.push(`${quantidade} un.`);
   if (n.ocasiao) parts.push(n.ocasiao);
   if (produtos.length) parts.push(produtos.slice(0, 3).join(", "));
   if (n.dataLimite || ficha?.prazo_desejado) parts.push(`prazo ${n.dataLimite ?? ficha?.prazo_desejado}`);

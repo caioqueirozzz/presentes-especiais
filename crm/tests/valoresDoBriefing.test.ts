@@ -137,6 +137,13 @@ describe("worker acrescenta os valores ao briefing", () => {
       expect(await briefingDe(jobId)).toBe(`${FICHA.briefing}\nValores da estimativa: 100 × Guarda-chuva (Preto) a R$ 37,19 cada = R$ 3.719,00. Total do pedido: R$ 3.719,00.`);
     });
 
+    it("quantidade trocada depois da estimativa: o lead mostra a da ficha, não a da triagem", async () => {
+      const c = conversa({ itens: [{ ...item, quantidade: 100, subtotal: 3719 }], total_estimado: 3719 });
+      await ingestConversation({ estado: { ...c.estado, necessidade: { quantidade: 50 } } } as never);
+      const lead = await one<{ q: number }>("SELECT (qualification->>'quantidade')::int AS q FROM leads WHERE phone = $1", [TEL]);
+      expect(lead!.q).toBe(100);
+    });
+
     it("o cliente abre outro pedido: o briefing do pedido anterior não muda", async () => {
       const jobId = await jobSemEstimativa();
       await ingestConversation(conversa({ itens: [item], total_estimado: 1859.5 }) as never);
