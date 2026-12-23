@@ -20,7 +20,7 @@ function comCanecasNaTela(mensagem?: string) {
 }
 
 describe("iniciar_novo_pedido com o cliente ainda escolhendo (defeito 1 de 02/12)", () => {
-  it.each(["segue a logo", "meu nome é Ana", "pode fazer o orçamento", "quero a branca", "a de cerâmica", "quero um copo desses"])(
+  it.each(["segue a logo", "[ARQUIVO recebido: mochila-azul.png (image/png, 40 KB)]\nsegue a logo", "meu nome é Ana", "pode fazer o orçamento", "quero a branca", "a de cerâmica", "quero um copo desses"])(
     "'%s' não abre pedido novo",
     (m) => expect(novoPedidoIndevido(comCanecasNaTela(m))).toBe(true)
   );
