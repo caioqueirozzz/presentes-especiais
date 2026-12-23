@@ -16,7 +16,7 @@ RUN DATABASE_URL=pglite:memory:// AUTH_SECRET=segredo-so-para-o-build-com-32-car
  && mkdir -p data /app/data && chown -R node:node /app
 USER node
 EXPOSE 3200
-ENTRYPOINT ["tini", "--"]
+ENTRYPOINT ["tini", "-g", "--"]
 CMD ["npm", "run", "start"]
 
 FROM base AS vetor
@@ -27,8 +27,12 @@ COPY benchmark-vetorizacao/requirements.txt /app/benchmark-vetorizacao/requireme
 RUN python3 -m venv /app/benchmark-vetorizacao/.venv \
  && /app/benchmark-vetorizacao/.venv/bin/pip install --no-cache-dir \
       --extra-index-url https://download.pytorch.org/whl/cpu -r /app/benchmark-vetorizacao/requirements.txt
+# Os modelos entram na imagem: a vetorização roda offline. O chown fica na mesma camada para não duplicar o peso.
+COPY benchmark-vetorizacao/baixar_modelos.py /app/benchmark-vetorizacao/
+RUN /app/benchmark-vetorizacao/.venv/bin/python /app/benchmark-vetorizacao/baixar_modelos.py \
+ && chown -R node:node /app/benchmark-vetorizacao/modelos
 COPY benchmark-vetorizacao/*.py /app/benchmark-vetorizacao/
-RUN mkdir -p data /app/benchmark-vetorizacao/modelos && chown -R node:node /app/crm/data /app/benchmark-vetorizacao/modelos
+RUN mkdir -p data && chown -R node:node /app/crm/data
 USER node
-ENTRYPOINT ["tini", "--"]
+ENTRYPOINT ["tini", "-g", "--"]
 CMD ["npm", "run", "design:vetor"]

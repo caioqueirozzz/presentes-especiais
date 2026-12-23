@@ -23,5 +23,6 @@ COPY deploy/agendar.sh ./deploy/agendar.sh
 
 RUN mkdir -p data logs && chown -R node:node /app
 USER node
-ENTRYPOINT ["tini", "--"]
+# -g: o sinal vai ao grupo todo; sem ele parava no npm e a ponte morria sem gravar o estado
+ENTRYPOINT ["tini", "-g", "--"]
 CMD ["npm", "run", "agente"]

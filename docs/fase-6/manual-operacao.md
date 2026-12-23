@@ -204,7 +204,7 @@ Para o custo em US$, passe a tabela de preços: `--precos evals/precos-modelos.j
 
 Tudo sobe por `docker-compose.producao.yml`: `agente`, `ponte` (com Chromium), `crm`, `design-worker`, `design-vetor` e `sync-precos`. Os bancos ficam no Neon; as strings e as chaves vêm de `.env` (agente) e `crm/.env` (CRM), que ficam só no servidor.
 
-**No `.env` de produção:** `CRM_URL=http://127.0.0.1:3200` e `AGENTE_DATABASE_URL` com `sslmode=require`. **No `crm/.env`:** `PONTE_URL=http://127.0.0.1:3040` e `CONVERSAS_DIR=../data/conversas`. Os serviços dividem a mesma rede e se falam por `127.0.0.1`; só a porta do painel (3200, ou `CRM_PORTA`) é publicada.
+**No `.env` de produção:** `CRM_URL=http://127.0.0.1:3200` e `AGENTE_DATABASE_URL` com `sslmode=require` e `AGENTE_SEGREDO` com 16 ou mais caracteres (`openssl rand -hex 32`): sem ele o agente e a ponte não sobem. **No `crm/.env`:** `PONTE_URL=http://127.0.0.1:3040` e `CONVERSAS_DIR=../data/conversas`. Os serviços dividem a mesma rede e se falam por `127.0.0.1`; só a porta do painel (3200, ou `CRM_PORTA`) é publicada, e apenas em `127.0.0.1` do servidor. Para abrir o painel de fora, ponha um proxy com HTTPS (Caddy, Nginx) na frente. Os modelos da vetorização já vêm na imagem `vetor`.
 
 **Subir ou atualizar:**
 ```bash
@@ -225,7 +225,6 @@ docker compose -f docker-compose.producao.yml --profile manual run --rm migrar
 | `dados` | Sessão do WhatsApp, artes dos clientes e conversas (`data/`) |
 | `logs` | Log de cada turno |
 | `crm-arquivos` | Arquivos do Módulo Design quando o R2 não está configurado |
-| `vetor-modelos` | Modelos que a vetorização baixa na primeira execução |
 
 ### Migrations do CRM
 
