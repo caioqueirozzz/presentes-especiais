@@ -312,9 +312,10 @@ export async function enviarMockup(jobId: string, versao: number, legenda: strin
   // Ponte antes do banco, como a rota /enviar: falhou o envio, nada muda
   await enviarImagemAoCliente(jobId, versao, legenda, `mockup:${jobId}:${versao}`);
   await transaction(async (tx) => {
+    // Lead antes do job, a mesma ordem do ingest: ao contrário, os dois se travavam
+    await tx.query("UPDATE leads SET agent_mode = 'humano' WHERE id = (SELECT lead_id FROM design_jobs WHERE id = $1)", [jobId]);
     await mudarEtapaTx(tx, jobId, "AGUARDANDO_CLIENTE", atorId);
-    const [j] = await tx.query<{ lead_id: string }>("UPDATE design_jobs SET conversa_com_designer = true WHERE id = $1 RETURNING lead_id", [jobId]);
-    await tx.query("UPDATE leads SET agent_mode = 'humano' WHERE id = $1", [j.lead_id]);
+    await tx.query("UPDATE design_jobs SET conversa_com_designer = true WHERE id = $1", [jobId]);
     await registrarEvento(tx, jobId, atorId, "mockup_enviado", { versao });
   });
 }
@@ -425,13 +426,14 @@ export async function devolverAoAtendimento(jobId: string, atorId: string | null
       await registrarEvento(tx, jobId, atorId, "devolucao_falhou");
       return;
     }
-    await tx.query("UPDATE design_jobs SET conversa_com_designer = false, updated_at = NOW() WHERE id = $1", [jobId]);
+    // Lead antes do job, a mesma ordem do ingest
     if (voltaParaLia) {
       await tx.query("UPDATE leads SET agent_mode = 'ia', needs_attention = false, attention_reason = NULL WHERE id = $1", [j.lead_id]);
       await logEvent(tx, j.lead_id, atorId, "ATENDIMENTO", { modo: "ia", ...(nota ? { nota } : {}) });
     } else if (j.assigned_to) {
       await notify(tx, j.assigned_to, "A conversa voltou para você", "O designer terminou o job de design.", `/app/crm?lead=${j.lead_id}`);
     }
+    await tx.query("UPDATE design_jobs SET conversa_com_designer = false, updated_at = NOW() WHERE id = $1", [jobId]);
     await registrarEvento(tx, jobId, atorId, "devolvido", { para: voltaParaLia ? "lia" : "vendedor" });
   });
 }

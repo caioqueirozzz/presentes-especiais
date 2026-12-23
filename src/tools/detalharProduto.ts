@@ -5,16 +5,25 @@ import { discutirProduto, lembrarDetalhado, type ConversationState } from "../ag
 import { cotarAoVivo, cotou, guardarCotacoes, MAX_CORES_COTADAS, type ResultadoCotacao } from "../catalogo/cotacao.js";
 import { proximoDegrau } from "../catalogo/faixasDeVenda.js";
 import { ehSobDemanda } from "../catalogo/sobDemanda.js";
-import { montarCartao, SEM_ESTOQUE_OFERECA_HUMANO, type Cartao } from "./cartao.js";
+import { montarCartao, palavrasDoModelo, SEM_ESTOQUE_OFERECA_HUMANO, type Cartao } from "./cartao.js";
 
 export const detalharProdutoSchema = z.object({
   produto_id: z.string().describe("ID do produto"),
   quantidade: z.number().int().positive().optional().describe("Quantidade desejada para calcular o preço"),
+  cor: z.string().optional().describe("Cor que o cliente pediu para ver: o cartão sai com a foto dessa cor. Preencha sempre que ele citar uma cor deste produto"),
 });
 
 export type DetalharProdutoInput = z.infer<typeof detalharProdutoSchema>;
 
 const AVISO_ESTOQUE = `Nenhuma cor tem estoque para essa quantidade. ${SEM_ESTOQUE_OFERECA_HUMANO} Nunca mude a quantidade sem ele pedir.`;
+
+/** A cor cadastrada que o cliente citou ("preta" → Preto). Mais de uma possível: nenhuma. */
+function acharCor<T extends { color: string }>(subs: T[], pedida: string): T | undefined {
+  const alvo = palavrasDoModelo(pedida);
+  if (!alvo.length) return undefined;
+  const candidatas = subs.filter((s) => alvo.every((p) => palavrasDoModelo(s.color).includes(p)));
+  return candidatas.find((s) => palavrasDoModelo(s.color).length === alvo.length) ?? (candidatas.length === 1 ? candidatas[0] : undefined);
+}
 
 export async function detalharProdutoHandler(
   input: DetalharProdutoInput,
@@ -56,11 +65,16 @@ export async function detalharProdutoHandler(
       atende_quantidade: q ? atende(s) : null,
     }));
 
+    const daCor = input.cor ? acharCor(activeSubs, input.cor) : undefined;
+    // Foto de outra cor nunca vai como se fosse a pedida
+    const corSemFoto = input.cor && !daCor?.image_url ? (daCor?.color ?? input.cor) : undefined;
+
     const cartoes: Cartao[] = [
       montarCartao({
         produto_id: p.id,
         nome: p.name,
-        imagem_url: p.images[0]?.url ?? null,
+        imagem_url: corSemFoto ? null : (daCor?.image_url ?? p.images[0]?.url ?? null),
+        cor_sem_foto: corSemFoto,
         quantidade: cotadas.length ? q : undefined,
         cotadas,
         outras: disponiveis.slice(cotadas.length).map((s) => s.color),
@@ -82,6 +96,8 @@ export async function detalharProdutoHandler(
           ? { aviso: `Abaixo do pedido mínimo de ${p.min_quantity} un.: não há preço para essa quantidade. Diga o mínimo ao cliente.` }
           : {}),
       imagens: p.images.map((i) => i.url),
+      ...(input.cor && !daCor ? { aviso_cor: `Não há a cor "${input.cor}" ativa neste produto. Diga isso e ofereça as cores de subprodutos_ativos.` } : {}),
+      ...(daCor && corSemFoto ? { aviso_foto: `Não temos foto na cor ${daCor.color}. Diga isso; não apresente foto de outra cor como se fosse esta.` } : {}),
       personalizacoes: p.customizations.map((c) => `${c.type}: ${c.description}`),
       cartoes,
     };

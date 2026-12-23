@@ -90,6 +90,16 @@ describe("worker acrescenta os valores ao briefing", () => {
     expect((await one<{ briefing: string }>("SELECT briefing FROM design_jobs WHERE id = $1", [jobId]))!.briefing).toBe(FICHA.briefing);
   });
 
+  it("job sem pedido, com a estimativa já ligada ao pedido de outro job: sem linha de valores", async () => {
+    await criarUsuario({ role: "DESIGNER" });
+    const leadId = await criarLead();
+    await query("UPDATE leads SET qualification = $2::jsonb WHERE id = $1", [leadId, JSON.stringify({ ...ESTIMATIVA, pedido_ref: "pedido-1" })]);
+    await query("INSERT INTO design_jobs (lead_id, origem, pedido_ref, stage, created_at) VALUES ($1, 'LIA', 'pedido-1', 'APROVADO', NOW() - interval '1 day')", [leadId]);
+    const { jobId } = await abrirOuAnexar({ leadId, origem: "VENDEDOR", imagens: [{ bytes: png, nome: "logo.png" }] });
+    expect(await processarJob((await pegarProximo())!, { fetchFn: fetchOk })).toBe("ok");
+    expect((await one<{ briefing: string }>("SELECT briefing FROM design_jobs WHERE id = $1", [jobId]))!.briefing).toBe(FICHA.briefing);
+  });
+
   describe("estimativa que sai depois do briefing", () => {
     const TEL = "5583999990001";
     const item = { nome_produto: "Guarda-chuva", cor: "Preto", quantidade: 50, preco_unitario: 37.19, subtotal: 1859.5 };
@@ -125,6 +135,13 @@ describe("worker acrescenta os valores ao briefing", () => {
       await ingestConversation(conversa({ itens: [item], total_estimado: 1859.5 }) as never);
       await ingestConversation(conversa({ itens: [{ ...item, quantidade: 100, subtotal: 3719 }], total_estimado: 3719 }) as never);
       expect(await briefingDe(jobId)).toBe(`${FICHA.briefing}\nValores da estimativa: 100 × Guarda-chuva (Preto) a R$ 37,19 cada = R$ 3.719,00. Total do pedido: R$ 3.719,00.`);
+    });
+
+    it("quantidade trocada depois da estimativa: o lead mostra a da ficha, não a da triagem", async () => {
+      const c = conversa({ itens: [{ ...item, quantidade: 100, subtotal: 3719 }], total_estimado: 3719 });
+      await ingestConversation({ estado: { ...c.estado, necessidade: { quantidade: 50 } } } as never);
+      const lead = await one<{ q: number }>("SELECT (qualification->>'quantidade')::int AS q FROM leads WHERE phone = $1", [TEL]);
+      expect(lead!.q).toBe(100);
     });
 
     it("o cliente abre outro pedido: o briefing do pedido anterior não muda", async () => {

@@ -1,11 +1,11 @@
 import OpenAI from "openai";
-import type { ReasoningEffort } from "openai/resources/shared";
+import type { OpcoesProvedor } from "./openai.js";
 import type {
   Response,
   ResponseCreateParamsNonStreaming,
   ResponseInputItem,
 } from "openai/resources/responses/responses";
-import type { LLMContentBlock, LLMMessage, LLMProvider, LLMResponse, LLMTool } from "./types.js";
+import { semVazios, type LLMContentBlock, type LLMMessage, type LLMProvider, type LLMResponse, type LLMTool } from "./types.js";
 
 export interface ClienteResponses {
   responses: {
@@ -17,10 +17,10 @@ export interface ClienteResponses {
 export class OpenAIResponsesProvider implements LLMProvider {
   constructor(
     private readonly client: ClienteResponses,
-    private readonly opcoes: { esforco?: ReasoningEffort } = {}
+    private readonly opcoes: OpcoesProvedor = {}
   ) {}
 
-  static comChave(apiKey: string, opcoes: { esforco?: ReasoningEffort } = {}): OpenAIResponsesProvider {
+  static comChave(apiKey: string, opcoes: OpcoesProvedor = {}): OpenAIResponsesProvider {
     return new OpenAIResponsesProvider(new OpenAI({ apiKey }), opcoes);
   }
 
@@ -40,6 +40,7 @@ export class OpenAIResponsesProvider implements LLMProvider {
       store: false,
     };
     if (this.opcoes.esforco) body.reasoning = { effort: this.opcoes.esforco };
+    if (this.opcoes.servico) body.service_tier = this.opcoes.servico;
     if (params.tools.length > 0) {
       body.tools = params.tools.map((t) => ({
         type: "function",
@@ -85,7 +86,14 @@ function deResponses(r: Response): LLMResponse {
     id: r.id,
     stop_reason: temFerramenta ? "tool_use" : cortado ? "max_tokens" : "end_turn",
     content,
-    usage: { input_tokens: r.usage?.input_tokens ?? 0, output_tokens: r.usage?.output_tokens ?? 0 },
+    usage: semVazios({
+      input_tokens: r.usage?.input_tokens ?? 0,
+      output_tokens: r.usage?.output_tokens ?? 0,
+      cached_tokens: r.usage?.input_tokens_details?.cached_tokens,
+      reasoning_tokens: r.usage?.output_tokens_details?.reasoning_tokens,
+    }),
+    ...semVazios({ model: r.model, service_tier: r.service_tier ?? undefined }),
+    ...(cortado ? { cortada: true } : {}),
   };
 }
 

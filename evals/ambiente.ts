@@ -3,6 +3,7 @@ import { MemoryProductIndexStore, sincronizarCatalogo } from "../src/catalogo/in
 import { MemoryOrderIndexStore, sincronizarPedidos } from "../src/integrations/brindeme/orderIndex.js";
 import { setProductIndexStore } from "../src/tools/buscarProdutos.js";
 import { setOrderIndexStore } from "../src/tools/consultarPedido.js";
+import { setBuscarPedidosNoQuadro } from "../src/tools/andamentoPedido.js";
 import { setLacunaStore } from "../src/tools/consultarConhecimento.js";
 import { MemoryLacunaStore } from "../src/knowledge/lacunas.js";
 import { ligarSemantica } from "../src/db/stores.js";
@@ -20,6 +21,9 @@ export async function prepararAmbienteDosEvals(opcoes: { semantica?: boolean } =
   const pedidos = new MemoryOrderIndexStore();
   await sincronizarPedidos(new MockBrindeMeClient(), pedidos);
   setOrderIndexStore(pedidos);
+
+  // Sem isto, andamento_pedido ia ao CRM do .env; desligado, virava falha de sistema e transferência (eval 09)
+  setBuscarPedidosNoQuadro(async () => []);
 
   setLacunaStore(new MemoryLacunaStore());
   // Nenhum eval abre job no CRM de verdade

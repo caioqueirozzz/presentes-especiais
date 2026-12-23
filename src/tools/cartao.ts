@@ -26,6 +26,8 @@ export interface DadosCartao {
   cotadas: Array<{ cor: string; cotacao: ResultadoCotacao }>;
   /** Cores disponíveis além das conferidas. */
   outras: string[];
+  /** Cor pedida que não tem foto própria: o cartão sai sem imagem e diz isso. */
+  cor_sem_foto?: string;
 }
 
 export const SEM_PRECO = "Valor a confirmar com a equipe.";
@@ -42,6 +44,7 @@ export function montarCartao(d: DadosCartao): Cartao {
   const cores = [...d.cotadas.map((c) => c.cor), ...d.outras].filter(Boolean);
   const linhas = [`*${d.nome}*`];
   if (cores.length) linhas.push(`Cores: ${cores.join(", ")}`);
+  if (d.cor_sem_foto) linhas.push(`Não tenho foto na cor ${d.cor_sem_foto}.`);
   if (d.quantidade !== undefined) {
     linhas.push(...linhasDePreco(d.cotadas, d.quantidade, d.no_minimo ?? false));
     if (d.outras.length) linhas.push(DEMAIS_CORES);

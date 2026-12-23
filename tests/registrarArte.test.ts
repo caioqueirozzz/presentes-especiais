@@ -41,6 +41,14 @@ describe("registrarArte", () => {
     expect(result.erro).toBe("arquivo_nao_recebido");
   });
 
+  it("no WhatsApp, 'vou te mandar a logo' sem arquivo não vira erro de extensão (teste ao vivo de 21/12)", async () => {
+    const state = createInitialState("5583999990000");
+    state.canal = "whatsapp";
+    const result = await registrarArteHandler({ descricao_arquivo: "logo da empresa para as garrafas" }, state, client) as { erro: string; mensagem: string };
+    expect(result.erro).toBe("arquivo_nao_recebido");
+    expect(result.mensagem).not.toMatch(/extensão|de novo/);
+  });
+
   it("rejeita arquivo sem extensão", async () => {
     const state = createInitialState("5583999990000");
     const result = await registrarArteHandler({ descricao_arquivo: "semextensao" }, state, client) as { erro: string };

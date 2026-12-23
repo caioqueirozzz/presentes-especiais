@@ -16,7 +16,7 @@ beforeAll(() => {
   process.env.ARQUIVOS_DIR = mkdtempSync(join(tmpdir(), "arq-"));
 });
 
-async function entrarComo(role: "ADMIN" | "COLABORADOR"): Promise<string> {
+async function entrarComo(role: "ADMIN" | "COLABORADOR" | "DESIGNER"): Promise<string> {
   const id = await criarUsuario({ role });
   await query("UPDATE users SET must_change_password = false WHERE id = $1", [id]);
   const { v } = (await one<{ v: number }>("SELECT session_version AS v FROM users WHERE id = $1", [id]))!;
@@ -58,6 +58,17 @@ describe("áudio do lead", () => {
     await entrarComo("COLABORADOR");
     const outro = await criarUsuario({ role: "COLABORADOR" });
     const { leadId, msgId } = await audioDoLead(outro);
+    expect((await pedir(leadId, msgId)).status).toBe(404);
+  });
+
+  it("designer ouve o áudio de job sem dono; de job de outro designer, 404", async () => {
+    const outro = await criarUsuario({ role: "DESIGNER" });
+    await entrarComo("DESIGNER");
+    const { leadId, msgId } = await audioDoLead(null);
+    expect((await pedir(leadId, msgId)).status).toBe(404);
+    await query("INSERT INTO design_jobs (lead_id, origem) VALUES ($1, 'LIA')", [leadId]);
+    expect((await pedir(leadId, msgId)).status).toBe(302);
+    await query("UPDATE design_jobs SET designer_id = $2 WHERE lead_id = $1", [leadId, outro]);
     expect((await pedir(leadId, msgId)).status).toBe(404);
   });
 

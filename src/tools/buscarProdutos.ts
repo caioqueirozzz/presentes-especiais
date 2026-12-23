@@ -244,6 +244,7 @@ function formatar(r: Recomendacao, input: BuscarProdutosInput, state: Conversati
       // Com as cores: o turno seguinte ("aceito", "pode ser essa") precisa do subproduto_id, não do id do produto (#28).
       state.ultimasOpcoesApos = marcaUltimaMensagemCliente(state);
       state.escolhaRecusada = undefined; // a recusa valia para a lista anterior
+      state.escolhidosSemFicha = undefined;
       state.ultimasOpcoes = r.itens.map(({ produto, oferta }) => ({
         id: produto.id,
         nome: produto.nome,

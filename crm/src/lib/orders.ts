@@ -69,12 +69,12 @@ export function normalizeOrderPhone(input: string): string | null {
   return d;
 }
 
-/** Variantes do mesmo número (com e sem o nono dígito): pedidos antigos podem ter sido gravados sem ele. */
+/** Variantes do mesmo celular (com e sem o nono dígito): pedidos antigos podem ter sido gravados sem ele. Fixo não tem variante. */
 export function phoneVariants(phone: string): string[] {
   const d = phone.replace(/\D/g, "");
   const variants = new Set([d]);
-  if (d.startsWith("55") && d.length === 13 && d.charAt(4) === "9") variants.add(`${d.slice(0, 4)}${d.slice(5)}`);
-  if (d.startsWith("55") && d.length === 12) variants.add(`${d.slice(0, 4)}9${d.slice(4)}`);
+  if (d.startsWith("55") && d.length === 13 && d.charAt(4) === "9" && /[6-9]/.test(d.charAt(5))) variants.add(`${d.slice(0, 4)}${d.slice(5)}`);
+  if (d.startsWith("55") && d.length === 12 && /[6-9]/.test(d.charAt(4))) variants.add(`${d.slice(0, 4)}9${d.slice(4)}`);
   return [...variants];
 }
 

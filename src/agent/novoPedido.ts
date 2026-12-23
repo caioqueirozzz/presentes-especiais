@@ -31,6 +31,7 @@ export function novoPedidoIndevido(state: ConversationState): boolean {
   while (i > 0 && state.historico[i - 1].role !== "user") i--;
   let inicio = i;
   while (inicio > 0 && state.historico[inicio - 1].role === "user") inicio--;
-  const mensagem = state.historico.slice(inicio, i).map((m) => m.content).join(" ");
+  // O nome do arquivo não é fala do cliente: "caneca-logo.png" abria pedido novo
+  const mensagem = state.historico.slice(inicio, i).map((m) => m.content).join(" ").replace(/\[ARQUIVO recebido: [^\]]*\]/g, " ");
   return !PEDE_NOVO.test(normalizar(mensagem)) && !citaOutroProduto(mensagem, mostrados);
 }

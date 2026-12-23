@@ -77,6 +77,24 @@ describe("produtosParaPrevia", () => {
     expect(produtosParaPrevia(estado())).toEqual([{ id: "prod-001", nome: "Caneca de Porcelana Personalizada" }]);
   });
 
+  it("sem ficha, vale a escolha guardada; a cor em texto vence o id vizinho (teste ao vivo de 21/12)", () => {
+    const s = estado();
+    s.produtosDetalhados![0].cores = [{ subproduto_id: "sub-b", cor: "Branco" }, { subproduto_id: "sub-a", cor: "Azul" }];
+    s.escolhidosSemFicha = [{ subproduto_id: "sub-a" }];
+    expect(produtosParaPrevia(s)).toEqual([{ id: "prod-001", nome: "Caneca de Porcelana Personalizada", cor: "Azul" }]);
+    s.escolhidosSemFicha = [{ subproduto_id: "sub-b", cor: "azul" }];
+    expect(produtosParaPrevia(s)[0].cor).toBe("Azul");
+  });
+
+  it("a ficha vence a escolha guardada", () => {
+    const s = estado();
+    s.produtosDetalhados![0].cores = [{ subproduto_id: "sub-a", cor: "Azul" }];
+    s.escolhidosSemFicha = [{ subproduto_id: "sub-a" }];
+    s.subprodutoParaProduto = { "sub-b": "prod-001" };
+    ficha(s, [{ subproduto_id: "sub-b", cor: "Branco", nome_produto: "Caneca" }]);
+    expect(produtosParaPrevia(s)).toEqual([{ id: "prod-001", nome: "Caneca", cor: "Branco" }]);
+  });
+
   it("2 detalhados sem orçamento dá null", () => {
     const s = estado();
     s.produtosDetalhados!.push({ id: "prod-002", nome: "Squeeze", cores: [] });
@@ -222,6 +240,22 @@ describe("pedirPreviaNoFimDoTurno", () => {
     expect(pedidos).toHaveLength(0);
   });
 
+  it("usa a foto da cor pedida; cor sem foto própria fica com a de capa", async () => {
+    const client = new MockBrindeMeClient();
+    const produto = await client.getProduct("prod-001");
+    const [branco, preto] = produto.subproducts;
+    vi.spyOn(client, "getProduct").mockResolvedValue({ ...produto, subproducts: [{ ...branco, image_url: undefined }, { ...preto, image_url: "https://cdn.brinde.me/preto.webp" }] });
+    const s = estado();
+    s.produtosDetalhados![0].cores = [{ subproduto_id: preto.id, cor: "Preto" }, { subproduto_id: branco.id, cor: "Branco" }];
+    s.escolhidosSemFicha = [{ subproduto_id: preto.id, cor: "Preto" }, { subproduto_id: branco.id, cor: "Branco" }];
+    s.coresPedidasNaPrevia = ["Branco"];
+    await pedirPreviaNoFimDoTurno(s, client, log());
+    expect(pedidos.map((p) => [p.produto.cor, p.produto.imagemUrl])).toEqual([
+      ["Preto", "https://cdn.brinde.me/preto.webp"],
+      ["Branco", produto.images[0].url],
+    ]);
+  });
+
   it("catálogo fora: null", async () => {
     const client = new MockBrindeMeClient();
     vi.spyOn(client, "getProduct").mockRejectedValue(new Error("fora"));
@@ -310,6 +344,13 @@ describe("iniciar_novo_pedido", () => {
     s.coresPedidasNaPrevia = ["Prata"];
     await iniciarNovoPedidoHandler({}, s, new MockBrindeMeClient());
     expect(s.coresPedidasNaPrevia).toBeUndefined();
+  });
+
+  it("zera a escolha guardada sem ficha", async () => {
+    const s = estado();
+    s.escolhidosSemFicha = [{ subproduto_id: "sub-a", cor: "Azul" }];
+    await iniciarNovoPedidoHandler({}, s, new MockBrindeMeClient());
+    expect(s.escolhidosSemFicha).toBeUndefined();
   });
 
   it("zera previas", async () => {

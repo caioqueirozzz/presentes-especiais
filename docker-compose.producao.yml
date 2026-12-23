@@ -33,7 +33,8 @@ services:
     image: registry.k8s.io/pause:3.10
     restart: unless-stopped
     ports:
-      - "${CRM_PORTA:-3200}:3200"
+      # Só nesta máquina: o painel sai para a internet por um proxy com HTTPS
+      - "127.0.0.1:${CRM_PORTA:-3200}:3200"
 
   migrar:
     <<: *crm
@@ -63,7 +64,6 @@ services:
     command: ["npm", "run", "design:vetor"]
     volumes:
       - crm-arquivos:/app/crm/data
-      - vetor-modelos:/app/benchmark-vetorizacao/modelos
     depends_on:
       crm: { condition: service_healthy }
 
@@ -99,5 +99,3 @@ volumes:
   logs:
   # arquivos do Módulo Design quando o R2 não está configurado
   crm-arquivos:
-  # modelos baixados pela vetorização na primeira execução
-  vetor-modelos:

@@ -46,7 +46,7 @@ export function montarPrompt(p: { produtoNome: string; posicao?: string | null; 
     `Aplique a logo como estampa ${posicao}, com tamanho proporcional e realista para esse produto.`,
     "Copie a logo exatamente: mesmas formas, cores e texto, letra por letra. Não redesenhe, não traduza e não reescreva o texto da logo.",
     "Remova do produto qualquer outra estampa, marca ou texto que já esteja nele, e troque o fundo por um fundo liso e claro, sem outros produtos. Mantenha o formato, o caimento e o enquadramento do produto.",
-    ...(p.cor ? [`Produto na cor ${p.cor}.`] : []),
+    ...(p.cor ? [`Produto na cor ${p.cor}. Se a primeira imagem já mostra essa versão, não mude nenhuma cor dela: partes em metal, madeira ou outra cor ficam como na foto.`] : []),
   ].join("\n");
 }
 

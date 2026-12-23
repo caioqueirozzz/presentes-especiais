@@ -245,6 +245,29 @@ describe("CanalWwebjs (biblioteca falsa)", () => {
     expect(controle.clientes).toHaveLength(2);
   });
 
+  it("gerar novo QR: se a abertura nova pendura, o vigia relança em vez de ficar carregando para sempre", async () => {
+    const canal = await montar();
+    controle.inicializacaoPendura = true;
+    const pedido = canal.novaVinculacao();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(controle.clientes).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(121_000);
+    await expect(pedido).resolves.toBeUndefined();
+    expect(controle.clientes).toHaveLength(3);
+    clienteAtual().emit("qr", "qr-novo");
+    expect(canal.situacao()).toMatchObject({ estado: "QR", qr: "qr-novo" });
+  });
+
+  it("prazo de abertura configurável: PC lento ganha mais tempo antes de relançar", async () => {
+    const canal = new CanalWwebjs({ sessaoDir: "nunca-usado", aberturaTimeoutMs: 300_000, log: () => {} });
+    await canal.iniciar();
+    expect((controle.clientes[0] as { options: unknown }).options).toMatchObject({ authTimeoutMs: 300_000 });
+    await vi.advanceTimersByTimeAsync(299_000);
+    expect(controle.clientes).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(controle.clientes).toHaveLength(2);
+  });
+
   it("com o QR na tela esperando o celular, não relança", async () => {
     const canal = new CanalWwebjs({ sessaoDir: "nunca-usado", log: () => {} });
     await canal.iniciar();

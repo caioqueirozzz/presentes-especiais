@@ -17,6 +17,32 @@ type LogEvent =
       output_tokens?: number;
       /** Ids dos itens da base de conhecimento consultados neste turno (auditoria, Fase 3). */
       kb_itens?: string[];
+      /**
+       * Soma de todas as chamadas do turno. input_tokens/output_tokens acima são só da última chamada
+       * (formato antigo); o custo real do turno é este.
+       */
+      chamadas_llm?: number;
+      llm_ms?: number;
+      input_tokens_turno?: number;
+      output_tokens_turno?: number;
+      cached_tokens_turno?: number;
+      reasoning_tokens_turno?: number;
+    }
+  | {
+      /** Uma por chamada ao modelo do turno: base da medição de custo, latência e Flex. */
+      type: "llm_chamada";
+      rodada: number;
+      ms: number;
+      modelo?: string;
+      service_tier?: string;
+      stop_reason?: string;
+      cortada?: boolean;
+      input_tokens?: number;
+      output_tokens?: number;
+      cached_tokens?: number;
+      reasoning_tokens?: number;
+      /** Só quando a chamada falhou: status HTTP e código da OpenAI, ou "cancelada". */
+      erro?: string;
     }
   | { type: "kb_consulta"; pergunta: string; itens: string[]; resultado: "encontrado" | "lacuna" }
   | { type: "transfer"; motivo: string; prioridade: string }

@@ -1,0 +1,12 @@
+{
+  "_fonte": "US$ por 1 milhão de tokens. Valores levantados em 11/12/2026 em developers.openai.com/api/docs/pricing: CONFERIR na página antes de usar no relatório. 'modelo@flex' = preço do tier flex.",
+  "gpt-4o-mini": { "entrada": 0.15, "cache": 0.075, "saida": 0.6 },
+  "gpt-6-luna": { "entrada": 0.1, "cache": 0.01, "saida": 0.5 },
+  "gpt-6-luna@flex": { "entrada": 0.05, "cache": 0.005, "saida": 0.25 },
+  "gpt-5.6-luna": { "entrada": 0.2, "cache": 0.02, "saida": 1.2 },
+  "gpt-5.6-luna@flex": { "entrada": 0.1, "cache": 0.01, "saida": 0.6 },
+  "gpt-5.4-mini": { "entrada": 0.75, "cache": 0.075, "saida": 4.5 },
+  "gpt-5.4-mini@flex": { "entrada": 0.375, "cache": 0.0375, "saida": 2.25 },
+  "gpt-6.1-terra": { "entrada": 1.0, "cache": 0.05, "saida": 5.0 },
+  "gpt-6.1-terra@flex": { "entrada": 0.5, "cache": 0.025, "saida": 2.5 }
+}

@@ -28,6 +28,10 @@ export const config = {
   llmRaciocinio: process.env.LLM_REASONING ?? "",
   /** chat = /v1/chat/completions (validada nos evals) | responses = /v1/responses (raciocínio + ferramentas). */
   llmApi: process.env.LLM_API ?? "chat",
+  /** service_tier da OpenAI (flex = metade do preço, sem garantia de capacidade); vazio = não vai no body. */
+  llmServiceTier: process.env.LLM_SERVICE_TIER ?? "",
+  /** Modelo do rotulador de tipo do catálogo e do classificador de arte; vazio = gpt-4o-mini. */
+  llmModelRotulo: process.env.LLM_MODEL_ROTULO ?? "",
   assistantName: process.env.ASSISTANT_NAME ?? "Lia",
   storeName: process.env.STORE_NAME ?? "Presentes Especiais",
 
@@ -75,6 +79,8 @@ export const config = {
   agente: {
     porta: int(process.env.AGENTE_PORTA, 3030),
     url: (process.env.AGENTE_URL ?? "http://127.0.0.1:3030").replace(/\/+$/, ""),
+    /** O mesmo valor no agente e na ponte (16+ caracteres). Vazio só em desenvolvimento. */
+    segredo: process.env.AGENTE_SEGREDO ?? "",
     /** Precisa ficar FOLGA_PRAZOS_MS abaixo de AGENTE_TIMEOUT_MS da ponte (120s): ver conferirPrazos. */
     tetoMs: int(process.env.TURNO_TETO_MS, 90_000),
     respostasPorHora: int(process.env.RESPOSTAS_POR_HORA, 30),
@@ -89,6 +95,7 @@ export const config = {
     sessaoDir: process.env.WHATSAPP_SESSAO_DIR ?? "data/whatsapp-sessao",
     parearTelefone: (process.env.WHATSAPP_PAREAR_TELEFONE ?? "").replace(/\D/g, ""),
     versaoWeb: process.env.WHATSAPP_WEB_VERSAO ?? "",
+    aberturaTimeoutMs: int(process.env.WHATSAPP_ABERTURA_TIMEOUT_MS, 120_000),
     liberados: digitos(process.env.WHATSAPP_LIBERADOS),
     artesDir: process.env.ARTES_DIR ?? "data/artes",
     loteSilencioMs: int(process.env.LOTE_SILENCIO_MS, 5_000),

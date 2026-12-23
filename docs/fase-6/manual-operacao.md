@@ -44,6 +44,20 @@ Mostra quantos itens da base estão aprovados. Com zero, toda dúvida geral vai 
 
 Configuração de referência: [relatorio-homologacao.md §8](relatorio-homologacao.md#8-configuração-de-referência-do-piloto).
 
+### Trocar o modelo
+
+O `gpt-4o-mini` sai da API da OpenAI em 14/01/2027. A troca é feita por quem opera, no `.env`, nunca por um PR. O modelo aparece em **dois** arquivos:
+
+| Onde | Variável | O que usa |
+|---|---|---|
+| `.env` (agente) | `LLM_MODEL` | O turno da Lia |
+| `.env` (agente) | `LLM_REASONING` | Vazio na família gpt-4. Nos modelos de raciocínio, `none`: na Chat Completions (`LLM_API=chat`), os modelos novos só aceitam ferramentas com `none` |
+| `.env` (agente) | `LLM_SERVICE_TIER` | Vazio = tier padrão do projeto. `flex` custa metade, mas pode demorar ou faltar capacidade (429) |
+| `.env` (agente) | `LLM_MODEL_ROTULO` | Rotulador de tipo do catálogo e classificador de arte. Vazio = `gpt-4o-mini`. Trocar muda a busca dos produtos novos: compare antes |
+| `crm/.env` | `IA_MODEL` (ou `LLM_MODEL`) | A ficha do módulo de design (lê imagem) e a PresentesIA |
+
+Depois de trocar: `npm run verificar:env -- --producao`, reiniciar os processos e acompanhar o custo e a latência pelo `relatorio:piloto` com `--precos` (§8).
+
 ---
 
 ## 3. Ligar e desligar
@@ -132,7 +146,9 @@ Ferramentas: `consultar_conhecimento`, `buscar_produtos`, `detalhar_produto`, `p
 | Chegou uma ficha de orçamento (motivo `orcamento_para_emitir`) | O cliente confirmou a estimativa | Conferir a ficha no aviso (itens, total estimado, prazo, personalização, e-mail), emitir o orçamento no painel da loja e responder o cliente pelo chip. A IA não cria orçamento: quem emite é a equipe (R5). |
 | Cliente abusivo / spam | — | O limite `RESPOSTAS_POR_HORA` transfere sozinho. Se quiser, bloqueie o número no WhatsApp. |
 | QR code de novo / "sessão desconectada" | WhatsApp derrubou o aparelho conectado | Parear de novo. As conversas não se perdem. |
-| Custo de tokens alto | Volume ou conversas longas | `relatorio:piloto` (linha Tokens). Reduzir `RESPOSTAS_POR_HORA` ou `WHATSAPP_LIBERADOS`. |
+| Custo de tokens alto | Volume ou conversas longas | `relatorio:piloto -- --precos evals/precos-modelos.json` (seção "Modelo: custo e latência"). Reduzir `RESPOSTAS_POR_HORA` ou `WHATSAPP_LIBERADOS`. |
+| Turnos lentos ou `falha_sistema` com `LLM_SERVICE_TIER=flex` | Flex sem capacidade (429 no evento `llm_chamada`) ou fila lenta | Esvaziar `LLM_SERVICE_TIER` no `.env` e reiniciar: volta ao tier padrão. |
+| Alerta `resposta_cortada_max_tokens` | A resposta do modelo passou de 4096 tokens (com raciocínio, os tokens de raciocínio contam) | Conferir `LLM_REASONING`: no atendimento, `none`. Guardar o `conversaId` e abrir issue. |
 | Qualquer coisa grave e sem diagnóstico | — | **`#suspender`** primeiro, diagnosticar depois. Retomar com `#retomar`. |
 
 **Rollback de versão:** `Ctrl+C`, `git checkout <commit anterior>`, `npm ci`, `npm run verificar:env -- --producao`, `npm run whatsapp`. O formato de `data/` é compatível para trás desde a Fase 4.
@@ -153,6 +169,11 @@ npm run relatorio:piloto -- --desde 2026-10-20 --saida docs/fase-6/piloto-semana
 | Erros de ferramenta | Saúde da integração | `parametros_invalidos` frequente = o modelo está errando parâmetros |
 | Alertas | Problemas que exigem ação | Qualquer `acesso_negado` ou `teto_do_turno` |
 | Perguntas sem resposta | O que a loja precisa aprovar na base | Levar para o responsável de cada categoria |
+| Latência do turno (mediana / pior) | Tempo do agente, da mensagem recebida à resposta | Pior caso acima de 60 s já é ruim; o teto do turno é 90 s |
+| Custo por conversa | Comparar modelos e acompanhar a conta | Sobe com o modelo, o raciocínio e o tamanho das conversas |
+| Falhas por capacidade (429) | Só com `LLM_SERVICE_TIER=flex` | Mais de 1 a cada 20 chamadas: o flex não serve sozinho |
+
+Para o custo em US$, passe a tabela de preços: `--precos evals/precos-modelos.json` (US$ por milhão de tokens; confira os valores na página de preços da OpenAI antes de usar). Para somar os logs dos evals, `--incluir-evals`. O custo vem do evento `llm_chamada`, gravado a cada chamada ao modelo: logs anteriores a ele não têm custo, só a latência.
 
 > Os logs ficam em `logs/` e já saem mascarados (CPF, e-mail, telefone). `npm test` também grava logs ali: não rode testes na máquina do piloto, ou use sempre `--desde`.
 
@@ -183,7 +204,7 @@ npm run relatorio:piloto -- --desde 2026-10-20 --saida docs/fase-6/piloto-semana
 
 Tudo sobe por `docker-compose.producao.yml`: `agente`, `ponte` (com Chromium), `crm`, `design-worker`, `design-vetor` e `sync-precos`. Os bancos ficam no Neon; as strings e as chaves vêm de `.env` (agente) e `crm/.env` (CRM), que ficam só no servidor.
 
-**No `.env` de produção:** `CRM_URL=http://127.0.0.1:3200` e `AGENTE_DATABASE_URL` com `sslmode=require`. **No `crm/.env`:** `PONTE_URL=http://127.0.0.1:3040` e `CONVERSAS_DIR=../data/conversas`. Os serviços dividem a mesma rede e se falam por `127.0.0.1`; só a porta do painel (3200, ou `CRM_PORTA`) é publicada.
+**No `.env` de produção:** `CRM_URL=http://127.0.0.1:3200` e `AGENTE_DATABASE_URL` com `sslmode=require` e `AGENTE_SEGREDO` com 16 ou mais caracteres (`openssl rand -hex 32`): sem ele o agente e a ponte não sobem. **No `crm/.env`:** `PONTE_URL=http://127.0.0.1:3040` e `CONVERSAS_DIR=../data/conversas`. Os serviços dividem a mesma rede e se falam por `127.0.0.1`; só a porta do painel (3200, ou `CRM_PORTA`) é publicada, e apenas em `127.0.0.1` do servidor. Para abrir o painel de fora, ponha um proxy com HTTPS (Caddy, Nginx) na frente. Os modelos da vetorização já vêm na imagem `vetor`.
 
 **Subir ou atualizar:**
 ```bash
@@ -204,7 +225,6 @@ docker compose -f docker-compose.producao.yml --profile manual run --rm migrar
 | `dados` | Sessão do WhatsApp, artes dos clientes e conversas (`data/`) |
 | `logs` | Log de cada turno |
 | `crm-arquivos` | Arquivos do Módulo Design quando o R2 não está configurado |
-| `vetor-modelos` | Modelos que a vetorização baixa na primeira execução |
 
 ### Migrations do CRM
 

@@ -110,6 +110,18 @@ describe("promessa de transferir sem chamar a ferramenta", () => {
     );
   });
 
+  it("\"vou encaminhar seu atendimento para eles\" também é promessa (eval 23)", async () => {
+    const llm = new ScriptedLLM([
+      endTurn("A equipe precisa verificar o pedido. Vou encaminhar seu atendimento para eles."),
+      toolUse("transferir_humano", { motivo: "pagamento", prioridade: "normal" }),
+      endTurn("Pronto, a equipe já foi avisada."),
+    ]);
+
+    const r = await runTurn("me manda a segunda via do boleto", state, llm, client, new Logger("t-promessa"));
+
+    expect(r.transferred).toBe(true);
+  });
+
   it("cobra uma vez só: se o modelo insistir sem chamar, a resposta segue", async () => {
     const llm = new ScriptedLLM([endTurn("Vou te transferir."), endTurn("Vou te encaminhar para a equipe.")]);
 

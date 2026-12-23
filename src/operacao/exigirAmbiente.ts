@@ -25,10 +25,10 @@ export function levantarFatos(
 
 export const ehProducao = (env: Record<string, string | undefined> = process.env): boolean => (env.AMBIENTE ?? "").trim() !== "dev";
 
-/** "ponte": só o que a ponte usa (o CRM); "agente": tudo. */
+/** "ponte": só o que a ponte usa (o CRM e o segredo do agente); "agente": tudo. */
 export function exigirAmbiente(escopo: "agente" | "ponte", env: Record<string, string | undefined> = process.env, produtosNoIndice = 0): void {
   const producao = ehProducao(env);
-  const achados = verificarAmbiente(env, levantarFatos(env, lerEstadoSistema(), produtosNoIndice), { producao }).filter((a) => escopo === "agente" || a.item === "CRM");
+  const achados = verificarAmbiente(env, levantarFatos(env, lerEstadoSistema(), produtosNoIndice), { producao }).filter((a) => escopo === "agente" || a.item === "CRM" || a.item === "AGENTE_SEGREDO");
   for (const a of achados.filter((x) => x.gravidade === "aviso")) console.warn(`! ${a.item}: ${a.mensagem}`);
   const erros = achados.filter((a) => a.gravidade === "erro");
   if (erros.length === 0) return;

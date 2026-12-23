@@ -18,4 +18,6 @@ export class ConversaDesconhecidaError extends Error {
 export interface Agente {
   processarLote(pedido: PedidoMensagens): Promise<RespostaMensagens>;
   processarEvento(evento: Evento): Promise<RespostaEvento>;
+  /** Tira a conversa da memória, sem gravar: quem chama já a apagou do banco. */
+  esquecer?(telefone: string): Promise<void>;
 }

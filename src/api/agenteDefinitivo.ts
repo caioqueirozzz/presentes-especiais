@@ -109,6 +109,12 @@ export class AgenteDefinitivo implements Agente {
     return { modo: estado.modo };
   }
 
+  async esquecer(telefone: string): Promise<void> {
+    // O turno em andamento gravaria a conversa de volta
+    if (this.emAndamento.has(telefone)) throw new TurnoEmAndamentoError();
+    this.conversas.delete(telefone);
+  }
+
   private async conversa(telefone: string): Promise<Conversa> {
     const agora = Date.now();
     const memoriaMs = this.deps.memoriaMs ?? MEMORIA_PADRAO_MS;

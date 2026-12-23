@@ -27,6 +27,7 @@ async function main(): Promise<void> {
   const canal = new CanalWwebjs({
     sessaoDir: w.sessaoDir,
     log,
+    aberturaTimeoutMs: w.aberturaTimeoutMs,
     ...(w.chromePath ? { chromePath: w.chromePath } : {}),
     ...(w.parearTelefone ? { parearTelefone: w.parearTelefone } : {}),
     ...(w.versaoWeb ? { versaoWeb: w.versaoWeb } : {}),
@@ -43,7 +44,7 @@ async function main(): Promise<void> {
   if (!transcritor) log({ type: "transcricao_desligada", motivo: "OPENAI_API_KEY ausente: todo áudio com a IA vira pedido de texto" });
   const ponte = new Ponte(
     canal,
-    criarClienteHttp(config.agente.url, w.agenteTimeoutMs),
+    criarClienteHttp(config.agente.url, w.agenteTimeoutMs, config.agente.segredo),
     {
       artesDir: w.artesDir,
       liberados: w.liberados,
