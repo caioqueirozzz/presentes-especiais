@@ -20,7 +20,7 @@ type ClienteWhatsApp = InstanceType<typeof Client>;
 const qrcode = createRequire(import.meta.url)("qrcode-terminal") as typeof import("qrcode-terminal");
 
 const PRONTO_TIMEOUT_MS = 90_000;
-const ABERTURA_TIMEOUT_MS = 120_000;
+const ABERTURA_TIMEOUT_PADRAO_MS = 120_000;
 const SAUDE_INTERVALO_MS = 5 * 60_000;
 const BATIMENTO_INTERVALO_MS = 2 * 60_000;
 const VERSOES_REMOTAS = "https://raw.githubusercontent.com/wppconnect-team/wa-version/main/html/{version}.html";
@@ -44,6 +44,8 @@ export interface OpcoesSessao {
   chromePath?: string;
   parearTelefone?: string;
   versaoWeb?: string;
+  /** Quanto esperar o WhatsApp Web abrir antes de relançar o Chrome (padrão: 2 min). PC lento precisa de mais. */
+  aberturaTimeoutMs?: number;
   log: LogPonte;
 }
 
@@ -59,6 +61,7 @@ export class CanalWwebjs implements CanalWhatsApp {
   private aoMensagemHandler: (m: MensagemRecebida) => void = () => {};
   private aoProntoHandler: () => void = () => {};
   private readonly versoes: Array<string | undefined>;
+  private readonly aberturaTimeoutMs: number;
   private indiceVersao = 0;
   private reconectando = false;
   private encerrando = false;
@@ -76,6 +79,7 @@ export class CanalWwebjs implements CanalWhatsApp {
   private ultimoErro: string | null = null;
 
   constructor(private readonly opcoes: OpcoesSessao) {
+    this.aberturaTimeoutMs = opcoes.aberturaTimeoutMs ?? ABERTURA_TIMEOUT_PADRAO_MS;
     this.versoes = opcoes.versaoWeb ? [opcoes.versaoWeb, undefined] : [undefined];
   }
 
@@ -111,22 +115,26 @@ export class CanalWwebjs implements CanalWhatsApp {
     this.reconectando = true;
     this.estado = "INICIANDO";
     this.qrAtual = null;
+    this.ultimoErro = null;
     try {
-      const antigo = this.cliente;
-      this.cliente = null;
-      if (antigo) {
-        await comPrazo(antigo.logout(), 15_000).catch(() => {});
-        await this.derrubar(antigo);
+      try {
+        const antigo = this.cliente;
+        this.cliente = null;
+        if (antigo) {
+          await comPrazo(antigo.logout(), 15_000).catch(() => {});
+          await this.derrubar(antigo);
+        }
+        this.meuWid = this.meuTelefone = this.meuLid = "";
+        this.meuNome = this.conectadoEm = null;
+        this.saude = novoEstadoSaude();
+      } finally {
+        this.reconectando = false;
       }
-      this.meuWid = this.meuTelefone = this.meuLid = "";
-      this.meuNome = this.conectadoEm = null;
-      this.saude = novoEstadoSaude();
+      // Fora da trava, como em reconectar(): com ela presa o vigia da abertura desistia e o painel carregava para sempre.
       await this.lancar();
     } catch (err) {
       this.ultimoErro = String(err);
       this.opcoes.log({ type: "nova_vinculacao_falhou", erro: String(err) });
-    } finally {
-      this.reconectando = false;
     }
   }
 
@@ -164,7 +172,7 @@ export class CanalWwebjs implements CanalWhatsApp {
     } catch (err) {
       // O vigia da abertura segue armado e relança em até 2 min: falhar na partida não pode matar a ponte.
       this.opcoes.log({ type: "abertura_falhou", erro: String(err) });
-      console.warn(`WhatsApp não abriu (${String(err)}); nova tentativa em até ${ABERTURA_TIMEOUT_MS / 1000}s.`);
+      console.warn(`WhatsApp não abriu (${String(err)}); nova tentativa em até ${this.aberturaTimeoutMs / 1000}s.`);
     }
     this.instalarVigias();
   }
@@ -246,7 +254,7 @@ export class CanalWwebjs implements CanalWhatsApp {
     const cliente = new Client({
       authStrategy: new LocalAuth({ dataPath: this.opcoes.sessaoDir, clientId: "presentes-especiais" }),
       // O padrão (30 s) estoura antes do vigia com o PC lento: o vigia decide quando relançar.
-      authTimeoutMs: ABERTURA_TIMEOUT_MS,
+      authTimeoutMs: this.aberturaTimeoutMs,
       puppeteer: {
         headless: true,
         ...(this.opcoes.chromePath ? { executablePath: this.opcoes.chromePath } : {}),
@@ -264,8 +272,8 @@ export class CanalWwebjs implements CanalWhatsApp {
     let vigiaPronto: ReturnType<typeof setTimeout> | undefined;
     // Página que trava ao abrir não mostra QR nem autentica: sem isto a ponte fica parada para sempre.
     let vigiaAbertura: ReturnType<typeof setTimeout> | undefined = setTimeout(() => {
-      if (this.cliente === cliente) void this.reconectar(`não abriu em ${ABERTURA_TIMEOUT_MS / 1000}s`);
-    }, ABERTURA_TIMEOUT_MS);
+      if (this.cliente === cliente) void this.reconectar(`não abriu em ${this.aberturaTimeoutMs / 1000}s`);
+    }, this.aberturaTimeoutMs);
     const abriu = () => {
       if (vigiaAbertura) clearTimeout(vigiaAbertura);
       vigiaAbertura = undefined;

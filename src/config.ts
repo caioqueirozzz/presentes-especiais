@@ -89,6 +89,7 @@ export const config = {
     sessaoDir: process.env.WHATSAPP_SESSAO_DIR ?? "data/whatsapp-sessao",
     parearTelefone: (process.env.WHATSAPP_PAREAR_TELEFONE ?? "").replace(/\D/g, ""),
     versaoWeb: process.env.WHATSAPP_WEB_VERSAO ?? "",
+    aberturaTimeoutMs: int(process.env.WHATSAPP_ABERTURA_TIMEOUT_MS, 120_000),
     liberados: digitos(process.env.WHATSAPP_LIBERADOS),
     artesDir: process.env.ARTES_DIR ?? "data/artes",
     loteSilencioMs: int(process.env.LOTE_SILENCIO_MS, 5_000),

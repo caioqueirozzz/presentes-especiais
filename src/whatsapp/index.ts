@@ -27,6 +27,7 @@ async function main(): Promise<void> {
   const canal = new CanalWwebjs({
     sessaoDir: w.sessaoDir,
     log,
+    aberturaTimeoutMs: w.aberturaTimeoutMs,
     ...(w.chromePath ? { chromePath: w.chromePath } : {}),
     ...(w.parearTelefone ? { parearTelefone: w.parearTelefone } : {}),
     ...(w.versaoWeb ? { versaoWeb: w.versaoWeb } : {}),
