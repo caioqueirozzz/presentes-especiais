@@ -9,6 +9,8 @@ export interface Subproduct {
   sku: string;
   status: boolean;
   color: string;
+  /** Foto desta cor; ausente em produto que só tem a foto de capa. */
+  image_url?: string;
   stock: number;
   /** Preço de VENDA (o do site) depois de ClienteComPrecoDeVenda; no mock, a tabela do fixture vale como venda. */
   prices: PriceRange[];

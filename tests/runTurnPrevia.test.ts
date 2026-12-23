@@ -70,6 +70,20 @@ describe("prévia no fim do turno", () => {
     expect(pedidos).toHaveLength(1);
   });
 
+  it("logo antes do nome: a prévia sai na cor escolhida, e a ficha na mesma cor não a repete (teste ao vivo de 21/12)", async () => {
+    const s = estado();
+    s.produtosDetalhados![0].cores = [{ subproduto_id: "sub-001-branco", cor: "Branco" }];
+    s.subprodutoParaProduto = { "sub-001-branco": "prod-001" };
+    const orcar = (nome: string) => toolUse("preparar_orcamento", { tipo: "PF", nome, itens: [{ subproduto_id: "sub-001-branco", cor: "Branco", quantidade: 50 }] });
+    await turno(s, new ScriptedLLM([toolUse("registrar_arte", { descricao_arquivo: "logo.png" }), orcar("Fulano"), endTurn("Qual nome devo usar?")]));
+    expect(s.fichaPedido).toBeUndefined();
+    expect(pedidos.map((p) => p.produto.cor)).toEqual(["Branco"]);
+
+    await runTurn("PF, Ana", s, new ScriptedLLM([orcar("Ana"), endTurn("Resumo. Me passa o e-mail?")]), new MockBrindeMeClient(), new Logger(s.conversaId));
+    expect(s.fichaPedido?.resumo.itens[0].cor).toBe("Branco");
+    expect(pedidos).toHaveLength(1);
+  });
+
   it("turno que transferiu não acrescenta", async () => {
     const s = estado();
     const r = await turno(

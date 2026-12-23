@@ -105,6 +105,8 @@ export interface ConversationState {
   ultimasOpcoesApos?: string;
   /** Última recusa por escolha_nao_informada: os itens e a mensagem do cliente daquele turno. */
   escolhaRecusada?: { itens: string; mensagem: string };
+  /** O que o cliente escolheu quando faltou só o nome ou PF/PJ para a ficha: dá a cor da prévia até ela existir. */
+  escolhidosSemFicha?: Array<{ subproduto_id: string; cor?: string }>;
   /**
    * A última busca, quando ela falhou só por estoque: repeti-la daria no mesmo, e "outras opções" vira busca ampla
    * (conversa de 04/12). Some na busca seguinte que não falhar assim e no pedido novo.

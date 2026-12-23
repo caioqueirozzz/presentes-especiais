@@ -77,6 +77,7 @@ export async function iniciarNovoPedidoHandler(input: IniciarNovoPedidoInput, st
   state.ultimasOpcoes = undefined;
   state.buscaSemEstoque = undefined;
   state.escolhaRecusada = undefined;
+  state.escolhidosSemFicha = undefined;
   state.produtosDetalhados = undefined;
   state.previas = undefined;
   state.coresPedidasNaPrevia = undefined;

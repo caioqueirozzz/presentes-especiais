@@ -102,7 +102,8 @@ export async function registrarArteHandler(
 
   const ext = extname(input.descricao_arquivo).toLowerCase();
 
-  if (!ALLOWED_EXTENSIONS.includes(ext)) {
+  // No WhatsApp, nome sem extensão é descrição de arquivo que ainda não chegou ("vou te mandar a logo"), não formato errado
+  if (!ALLOWED_EXTENSIONS.includes(ext) && (ext || state.canal !== "whatsapp")) {
     return {
       erro: "formato_nao_aceito",
       formatos_aceitos: ALLOWED_EXTENSIONS.join(", "),
@@ -114,7 +115,7 @@ export async function registrarArteHandler(
     return {
       erro: "arquivo_nao_recebido",
       arquivos_recebidos: (state.arquivosRecebidos ?? []).map((a) => a.nome),
-      mensagem: `Esse arquivo não chegou nesta conversa. Peça para o cliente enviar a arte de novo, em ${ALLOWED_EXTENSIONS.join(", ")}.`,
+      mensagem: `Nenhum arquivo com esse nome chegou nesta conversa ainda. Peça para o cliente enviar a arte por aqui, em ${ALLOWED_EXTENSIONS.join(", ")}.`,
     };
   }
 
