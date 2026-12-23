@@ -117,6 +117,11 @@ export function verificarAmbiente(
   else if ((env.CRM ?? "").trim() === "desligado") aviso("CRM", "desligado de propósito (CRM=desligado): conversas e pedidos não chegam ao painel");
   else naProducao("CRM", "CRM_URL vazio ou CRM_INTEGRATION_SECRET com menos de 16 caracteres: sem painel e sem histórico do cliente. Se é de propósito, ponha CRM=desligado");
 
+  const segredo = env.AGENTE_SEGREDO ?? "";
+  if (!segredo) naProducao("AGENTE_SEGREDO", "vazio: qualquer processo desta máquina fala com o agente no lugar da ponte");
+  else if (segredo.length < 16) erro("AGENTE_SEGREDO", "com menos de 16 caracteres: o agente recusaria a ponte");
+  else ok("AGENTE_SEGREDO", "preenchido");
+
   // WhatsApp e limites
   const prazos = conferirPrazos(inteiro(env.TURNO_TETO_MS, 90_000), inteiro(env.AGENTE_TIMEOUT_MS, 120_000));
   if (prazos) erro("TURNO_TETO_MS", prazos);

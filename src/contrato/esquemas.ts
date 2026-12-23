@@ -63,6 +63,9 @@ export const eventoSchema = z.discriminatedUnion("tipo", [
   }),
 ]);
 
+/** Pedido do limpar:dados para tirar a conversa da memória do agente. */
+export const esquecerSchema = z.object({ telefone });
+
 export const respostaEventoSchema = z.object({ modo: modoSchema });
 
 export type Arquivo = z.infer<typeof arquivoSchema>;

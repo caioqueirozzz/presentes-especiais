@@ -88,7 +88,7 @@ async function main(): Promise<void> {
     tetoMs: config.agente.tetoMs,
     respostasPorHora: config.agente.respostasPorHora,
   });
-  criarServidorAgente(agente, log).listen(config.agente.porta, "127.0.0.1", () => {
+  criarServidorAgente(agente, log, { segredo: config.agente.segredo, artesDir: config.whatsapp.artesDir }).listen(config.agente.porta, "127.0.0.1", () => {
     console.log(`Agente em http://127.0.0.1:${config.agente.porta}`);
   });
 }

@@ -25,6 +25,7 @@ const ENV_PILOTO = {
   WHATSAPP_LIBERADOS: "5583999990000",
   CRM_URL: "https://crm.loja.com.br",
   CRM_INTEGRATION_SECRET: "0123456789abcdef",
+  AGENTE_SEGREDO: "fedcba9876543210",
 };
 
 describe("verificar:env", () => {
@@ -42,7 +43,7 @@ describe("verificar:env", () => {
     expect(verificarAmbiente(semCrm, FATOS_OK, { producao: false }).find((a) => a.item === "CRM")?.gravidade).toBe("aviso");
   });
 
-  it("exigirAmbiente: produção é o padrão e sai com 1; AMBIENTE=dev deixa passar; a ponte só olha o CRM", () => {
+  it("exigirAmbiente: produção é o padrão e sai com 1; AMBIENTE=dev deixa passar; a ponte só olha o CRM e o segredo do agente", () => {
     const saida = vi.spyOn(process, "exit").mockImplementation((() => undefined) as never);
     const erro = vi.spyOn(console, "error").mockImplementation(() => {});
     const avisoConsole = vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -51,9 +52,12 @@ describe("verificar:env", () => {
       expect(saida).toHaveBeenCalledWith(1);
       saida.mockClear();
       exigirAmbiente("ponte", { CRM_URL: "", AMBIENTE: "dev" });
-      exigirAmbiente("ponte", { CRM: "desligado" });
-      exigirAmbiente("ponte", { CRM_URL: "https://crm.loja.com.br", CRM_INTEGRATION_SECRET: "0123456789abcdef" });
+      exigirAmbiente("ponte", { CRM: "desligado", AGENTE_SEGREDO: "fedcba9876543210" });
+      exigirAmbiente("ponte", { CRM_URL: "https://crm.loja.com.br", CRM_INTEGRATION_SECRET: "0123456789abcdef", AGENTE_SEGREDO: "fedcba9876543210" });
       expect(saida).not.toHaveBeenCalled();
+      exigirAmbiente("ponte", { CRM: "desligado" });
+      expect(saida).toHaveBeenCalledWith(1);
+      saida.mockClear();
       exigirAmbiente("agente", { CRM: "desligado" });
       expect(saida).toHaveBeenCalledWith(1);
     } finally {

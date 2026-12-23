@@ -6,6 +6,7 @@ import {
   type RespostaEvento,
   type RespostaMensagens,
 } from "../contrato/esquemas.js";
+import { CABECALHO_AGENTE } from "../contrato/segredo.js";
 
 export type ResultadoLote =
   | { tipo: "ok"; resposta: RespostaMensagens }
@@ -24,11 +25,13 @@ export interface ClienteAgente {
   enviarEvento(evento: Evento): Promise<ResultadoEvento>;
 }
 
-export function criarClienteHttp(baseUrl: string, timeoutMs: number): ClienteAgente {
+const cabecalhos = (segredo: string) => ({ "content-type": "application/json", ...(segredo ? { [CABECALHO_AGENTE]: segredo } : {}) });
+
+export function criarClienteHttp(baseUrl: string, timeoutMs: number, segredo = ""): ClienteAgente {
   function post(rota: string, corpo: unknown, prazoMs = timeoutMs): Promise<Response> {
     return fetch(`${baseUrl}${rota}`, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: cabecalhos(segredo),
       body: JSON.stringify(corpo),
       signal: AbortSignal.timeout(Math.max(1, Math.min(prazoMs, timeoutMs))),
     });
@@ -52,7 +55,8 @@ export function criarClienteHttp(baseUrl: string, timeoutMs: number): ClienteAge
     async enviarEvento(evento) {
       try {
         const res = await post("/api/eventos", evento);
-        if (res.status >= 400 && res.status < 500) return { tipo: "recusado", status: res.status };
+        // 401 é segredo errado no .env, não evento ruim: descartar perderia o aviso de que o atendente assumiu
+        if (res.status >= 400 && res.status < 500 && res.status !== 401) return { tipo: "recusado", status: res.status };
         if (!res.ok) return { tipo: "falha", motivo: `http_${res.status}` };
         return { tipo: "ok", resposta: respostaEventoSchema.parse(await res.json()) };
       } catch (err) {
@@ -60,4 +64,20 @@ export function criarClienteHttp(baseUrl: string, timeoutMs: number): ClienteAge
       }
     },
   };
+}
+
+/** Para o limpar:dados: "fora" = agente desligado, nada na memória. Qualquer outro texto é o motivo da falha. */
+export async function pedirEsquecimento(baseUrl: string, segredo: string, telefone: string): Promise<"ok" | "fora" | string> {
+  try {
+    const res = await fetch(`${baseUrl}/api/esquecer`, {
+      method: "POST",
+      headers: cabecalhos(segredo),
+      body: JSON.stringify({ telefone }),
+      signal: AbortSignal.timeout(5_000),
+    });
+    return res.ok ? "ok" : `http_${res.status}`;
+  } catch (err) {
+    const codigo = (err as { cause?: { code?: string } }).cause?.code;
+    return codigo === "ECONNREFUSED" ? "fora" : codigo ?? (err instanceof Error ? err.name : "erro");
+  }
 }

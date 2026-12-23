@@ -1,5 +1,5 @@
+import { segredoConfere } from "../contrato/segredo.js";
 import { createServer, type IncomingMessage, type ServerResponse } from "http";
-import { timingSafeEqual } from "crypto";
 import { z } from "zod";
 import { arquivosDoPedido } from "../agent/previa.js";
 import type { ArquivoRecebido } from "../agent/state.js";
@@ -27,14 +27,6 @@ import type { CanalWwebjs } from "./sessao.js";
  */
 
 const LIMITE_CORPO = 64 * 1024;
-
-function autorizado(req: IncomingMessage, segredo: string): boolean {
-  const dado = req.headers["x-ponte-secret"];
-  if (typeof dado !== "string" || segredo.length < 16) return false;
-  const a = Buffer.from(dado);
-  const b = Buffer.from(segredo);
-  return a.length === b.length && timingSafeEqual(a, b);
-}
 
 function responder(res: ServerResponse, status: number, corpo: unknown): void {
   res.writeHead(status, { "Content-Type": "application/json" });
@@ -105,7 +97,7 @@ export function tratadorControle(opcoes: OpcoesControle): (req: IncomingMessage,
   // Prévia que já saiu fica lembrada além dos 2 min do enviarUmaVez: o worker repete depois do prazo dele
   const previasEnviadas = new ConjuntoLimitado(2_000);
   return async (req, res) => {
-    if (!autorizado(req, segredo)) return responder(res, 401, { erro: "não autorizado" });
+    if (!segredoConfere(req.headers["x-ponte-secret"], segredo)) return responder(res, 401, { erro: "não autorizado" });
     try {
       if (req.method === "GET" && req.url === "/status") {
         return responder(res, 200, canal.situacao());

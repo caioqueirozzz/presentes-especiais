@@ -79,6 +79,8 @@ export const config = {
   agente: {
     porta: int(process.env.AGENTE_PORTA, 3030),
     url: (process.env.AGENTE_URL ?? "http://127.0.0.1:3030").replace(/\/+$/, ""),
+    /** O mesmo valor no agente e na ponte (16+ caracteres). Vazio só em desenvolvimento. */
+    segredo: process.env.AGENTE_SEGREDO ?? "",
     /** Precisa ficar FOLGA_PRAZOS_MS abaixo de AGENTE_TIMEOUT_MS da ponte (120s): ver conferirPrazos. */
     tetoMs: int(process.env.TURNO_TETO_MS, 90_000),
     respostasPorHora: int(process.env.RESPOSTAS_POR_HORA, 30),

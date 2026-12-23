@@ -6,13 +6,14 @@
  *   npm run limpar:dados -- --executar         # APAGA de vez o que foi listado
  *   npm run limpar:dados -- --telefone 5583999990000 [--executar]   # tudo de um cliente que pediu exclusão
  *
- * Rode com o agente e a ponte parados: uma conversa apagada com o agente no ar volta da memória
- * na próxima gravação. O prazo é decisão da loja (issue #4); registre-o em docs/fase-6/manual-operacao.md.
+ * Rode com o agente e a ponte parados. Com --telefone, um agente no ar também esquece a conversa da memória;
+ * a ponte não, e regravaria o estado dela. O prazo é decisão da loja (issue #4); registre-o em docs/fase-6/manual-operacao.md.
  */
 import "dotenv/config";
 import { join } from "path";
 import { config } from "../src/config.js";
 import { abrirBanco } from "../src/db/banco.js";
+import { pedirEsquecimento } from "../src/whatsapp/agenteHttp.js";
 import { apagar, selecionarCliente, selecionarParaLimpeza, type PastasRetencao } from "../src/operacao/retencao.js";
 import { executarPlano, planejarCliente, planejarPorIdade, telefonesAtivos } from "../src/operacao/retencaoBanco.js";
 
@@ -56,6 +57,13 @@ try {
   else {
     await executarPlano(banco, plano, telefone ? null : { dias, agora });
     console.log(`\nBanco limpo; ${apagar(alvos)} arquivo(s) apagado(s).`);
+    for (const t of telefone ? plano.telefones : []) {
+      const r = await pedirEsquecimento(config.agente.url, config.agente.segredo, t);
+      if (r !== "ok" && r !== "fora") {
+        console.error(`! O agente no ar não esqueceu a conversa (${r}): ela volta ao banco na próxima mensagem. Pare o agente e rode de novo.`);
+        process.exitCode = 1;
+      }
+    }
   }
 } finally {
   await banco.fechar();
