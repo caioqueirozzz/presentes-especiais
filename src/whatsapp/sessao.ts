@@ -23,7 +23,8 @@ const PRONTO_TIMEOUT_MS = 90_000;
 const ABERTURA_TIMEOUT_PADRAO_MS = 120_000;
 const SAUDE_INTERVALO_MS = 5 * 60_000;
 const BATIMENTO_INTERVALO_MS = 2 * 60_000;
-const VERSOES_REMOTAS = "https://raw.githubusercontent.com/wppconnect-team/wa-version/main/html/{version}.html";
+// Commit fixo: o HTML roda com a sessão da loja, e a `main` de terceiros pode mudar. Versão nova do WhatsApp Web pede commit novo aqui.
+const VERSOES_REMOTAS = "https://raw.githubusercontent.com/wppconnect-team/wa-version/a273a336e672c5b699d51e0857a713b8643c3b45/html/{version}.html";
 
 export type EstadoConexao = "INICIANDO" | "QR" | "AUTENTICANDO" | "CONECTADO" | "RECONECTANDO" | "DESVINCULADO";
 
@@ -438,6 +439,10 @@ export class CanalWwebjs implements CanalWhatsApp {
       this.saude.falhasBatimento += 1;
       this.opcoes.log({ type: "batimento_falhou", falhas: this.saude.falhasBatimento });
     }
+  }
+
+  recriarSessao(motivo: string): Promise<void> {
+    return this.reconectar(motivo);
   }
 
   private async reconectar(motivo: string): Promise<void> {

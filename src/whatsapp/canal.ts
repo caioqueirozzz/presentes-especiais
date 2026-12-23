@@ -44,4 +44,6 @@ export interface CanalWhatsApp {
   /** Conversas diretas com mensagens do cliente ainda não lidas. */
   pendentes(): Promise<ConversaPendente[]>;
   meuChatId(): string;
+  /** Derruba e reabre a sessão, sem desvincular o chip. */
+  recriarSessao?(motivo: string): Promise<void>;
 }

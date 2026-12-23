@@ -33,6 +33,9 @@ const ENTREGAS_PARCIAIS_GUARDADAS = 200;
 
 export const MSG_AUDIO_FALHOU = "Não consegui ouvir seu áudio direito. Pode me mandar por escrito?";
 const AUDIOS_POR_HORA = 20;
+/** Varreduras seguidas com a página do WhatsApp morta antes de recriar a sessão. */
+export const VARREDURAS_MORTAS_MAX = 3;
+export const ALERTA_SESSAO_RECRIADA = "⚠️ A página do WhatsApp parou de responder e a ponte recriou a sessão. Confira se há mensagens sem resposta.";
 export const MSG_INSTABILIDADE = "Estamos com uma instabilidade agora, mas já te respondemos por aqui. 🙏";
 const RECUSA_VIDEO = "[arquivo recusado: vídeo, formato não aceito (aceitos: PNG, JPG, WebP, SVG, PDF)]";
 
@@ -135,6 +138,7 @@ export class Ponte {
   private modoLia: ConfigLia | null = null;
   private queda: { desde: number; alertado: boolean; avisados: Set<string> } | null = null;
   private varrendo = false;
+  private varredurasMortas = 0;
   private salvamento: ReturnType<typeof setTimeout> | undefined;
   /** Cadeia das gravações: uma antiga não chega ao banco depois da nova. */
   private gravacao: Promise<void> = Promise.resolve();
@@ -243,8 +247,18 @@ export class Ponte {
         for (const m of conversa.mensagens) await this.receber(m);
       }
       for (const telefone of this.aRepetir.keys()) this.fila.cutucar(telefone);
+      this.varredurasMortas = 0;
     } catch (err) {
       this.log({ type: "varredura_falhou", erro: String(err) });
+      this.varredurasMortas = /detached frame/i.test(String(err)) ? this.varredurasMortas + 1 : 0;
+      if (this.varredurasMortas >= VARREDURAS_MORTAS_MAX && this.canal.recriarSessao) {
+        this.varredurasMortas = 0;
+        this.log({ type: "sessao_recriada", motivo: "detached Frame" });
+        this.avisosPendentes.push(ALERTA_SESSAO_RECRIADA);
+        this.agendarSalvar();
+        // Sem await: a varredura disparada quando a sessão volta precisa achar esta já encerrada
+        void this.canal.recriarSessao("página sem resposta na varredura");
+      }
     } finally {
       this.varrendo = false;
     }
@@ -313,6 +327,9 @@ export class Ponte {
   /** Cada transcrição custa no Whisper. shortcut: cota só em memória, zera ao reiniciar a ponte; ir para o banco se aparecer abuso real. */
   private dentroDaCota(telefone: string): boolean {
     const agora = Date.now();
+    for (const [tel, tempos] of this.audiosTranscritos) {
+      if (tempos.every((t) => agora - t >= 3_600_000)) this.audiosTranscritos.delete(tel);
+    }
     const recentes = (this.audiosTranscritos.get(telefone) ?? []).filter((t) => agora - t < 3_600_000);
     const cabe = recentes.length < AUDIOS_POR_HORA;
     if (cabe) recentes.push(agora);
@@ -323,7 +340,13 @@ export class Ponte {
 
   private async transcrever(telefone: string, midia: MidiaBaixada): Promise<string | null> {
     if (!this.opcoes.transcritor || !this.dentroDaCota(telefone)) return null;
-    return this.opcoes.transcritor.transcrever(Buffer.from(midia.base64, "base64"), midia.mime);
+    try {
+      return await this.opcoes.transcritor.transcrever(Buffer.from(midia.base64, "base64"), midia.mime);
+    } catch (err) {
+      // Lançar aqui deixaria a reserva do áudio na fila e a conversa travada
+      this.log({ type: "transcricao_falhou", erro: String(err) });
+      return null;
+    }
   }
 
   private async receberAudio(telefone: string, m: MensagemRecebida): Promise<void> {
@@ -408,8 +431,16 @@ export class Ponte {
     }
     const midia = await this.baixar(m);
     // Falha nossa, não do arquivo: sem dizer isso o agente culpava o formato (#25).
-    if (!midia) return recusa("[arquivo recusado: arquivo, não chegou por falha nossa ao baixar; não é o formato]");
-    const salvo = salvarMidia(this.opcoes.artesDir, telefone, m.id, midia);
+    const falhaNossa = "[arquivo recusado: arquivo, não chegou por falha nossa ao baixar; não é o formato]";
+    if (!midia) return recusa(falhaNossa);
+    let salvo: ReturnType<typeof salvarMidia>;
+    try {
+      salvo = salvarMidia(this.opcoes.artesDir, telefone, m.id, midia);
+    } catch (err) {
+      // Disco cheio ou sem permissão: lançar aqui deixaria a reserva na fila e a conversa travada
+      this.log({ type: "midia_nao_salva", id: m.id, erro: String(err) });
+      return recusa(falhaNossa);
+    }
     if (!salvo.ok) return recusa(`[arquivo recusado: ${salvo.nome}, ${salvo.motivo}]`);
     return { id: m.id, timestamp: m.timestamp, texto: legenda.slice(0, LIMITE_TEXTO), arquivo: salvo.arquivo };
   }
