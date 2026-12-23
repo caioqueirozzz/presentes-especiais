@@ -19,6 +19,8 @@ npm run dev                   # http://localhost:3200
 | Colaborador | bruno@presentesespeciais.com.br | Vendas2026 |
 | Colaboradora | carla@presentesespeciais.com.br | Vendas2026 |
 
+Com o Postgres do Docker (`npm run db:subir` na raiz, porta 5440), o banco `crm` é criado junto com um volume novo (`db/dev-init.sql`). Num volume criado antes disso, `npm run db:migrate` falha com `database "crm" does not exist`: crie o banco uma vez com `docker exec agente-banco psql -U postgres -c "CREATE DATABASE crm OWNER crm"` e rode o `db:migrate` de novo.
+
 Sem Neon, `DATABASE_URL=pglite:./.pglite` usa um Postgres embutido em arquivo. Ele aceita **um processo por vez**: pare o `npm run dev` antes de rodar `db:seed` ou `admin:criar`.
 
 ## Neon (produção)
