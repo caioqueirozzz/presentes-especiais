@@ -6,15 +6,22 @@ import type { LLMProvider } from "./types.js";
 
 const ESFORCOS = ["none", "minimal", "low", "medium", "high", "xhigh", "max"] as const;
 const APIS = ["chat", "responses"] as const;
+/** Os valores de service_tier que as duas APIs aceitam ("fast" é o novo nome de "priority"). */
+export const TIERS = ["auto", "default", "flex", "priority", "fast"] as const;
+export type Tier = (typeof TIERS)[number];
 
 /** A família gpt-4 não tem raciocínio: com reasoning_effort, a OpenAI devolve 400 em todo turno. */
 export function aceitaRaciocinio(modelo: string): boolean {
   return !/^gpt-4/.test(modelo);
 }
 
+export function tierValido(v: string): v is Tier {
+  return (TIERS as readonly string[]).includes(v);
+}
+
 /** Único lugar que escolhe o modelo: sem chave ou sem modelo, nada sobe. */
 export function criarLLM(
-  cfg: { openaiApiKey: string; llmModel: string; llmRaciocinio: string; llmApi?: string } = config
+  cfg: { openaiApiKey: string; llmModel: string; llmRaciocinio: string; llmApi?: string; llmServiceTier?: string } = config
 ): LLMProvider {
   if (!cfg.openaiApiKey) throw new Error("OPENAI_API_KEY não configurada no .env.");
   if (!cfg.llmModel) throw new Error("LLM_MODEL não configurado no .env: coloque o id do modelo da OpenAI (ex.: gpt-6-luna).");
@@ -29,7 +36,11 @@ export function criarLLM(
   if (!(APIS as readonly string[]).includes(api)) {
     throw new Error(`LLM_API="${api}" não existe. Use chat (padrão) ou responses.`);
   }
-  const opcoes = { esforco: esforco as ReasoningEffort | undefined };
+  const servico = cfg.llmServiceTier?.trim() || undefined;
+  if (servico && !tierValido(servico)) {
+    throw new Error(`LLM_SERVICE_TIER="${servico}" não existe. Use um de: ${TIERS.join(", ")} (ou deixe vazio para o tier padrão do projeto).`);
+  }
+  const opcoes = { esforco: esforco as ReasoningEffort | undefined, servico: servico as Tier | undefined };
   return api === "responses"
     ? OpenAIResponsesProvider.comChave(cfg.openaiApiKey, opcoes)
     : OpenAIProvider.comChave(cfg.openaiApiKey, opcoes);

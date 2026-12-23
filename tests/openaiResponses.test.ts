@@ -111,6 +111,28 @@ describe("OpenAIResponsesProvider (#8)", () => {
   });
 });
 
+describe("OpenAIResponsesProvider: uso e auditoria da resposta", () => {
+  it("traz cache, raciocínio, modelo, tier e o corte por max_output_tokens", async () => {
+    const r = await new OpenAIResponsesProvider(
+      clienteFalso(
+        resposta([texto("Olá, tu")], {
+          model: "gpt-teste",
+          service_tier: "default",
+          status: "incomplete",
+          incomplete_details: { reason: "max_output_tokens" },
+          usage: {
+            input_tokens: 9000, output_tokens: 4096, total_tokens: 13096,
+            input_tokens_details: { cached_tokens: 7000 },
+            output_tokens_details: { reasoning_tokens: 4000 },
+          },
+        } as Partial<Response>)
+      ).cliente
+    ).chat({ system: "s", model: "m", tools: [], messages: [{ role: "user", content: "oi" }] });
+    expect(r.usage).toEqual({ input_tokens: 9000, output_tokens: 4096, cached_tokens: 7000, reasoning_tokens: 4000 });
+    expect(r).toMatchObject({ stop_reason: "max_tokens", cortada: true, model: "gpt-teste", service_tier: "default" });
+  });
+});
+
 describe("criarLLM com LLM_API", () => {
   const base = { openaiApiKey: "chave-falsa", llmModel: "m", llmRaciocinio: "" };
 

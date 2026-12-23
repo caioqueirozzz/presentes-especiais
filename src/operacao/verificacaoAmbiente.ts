@@ -5,7 +5,8 @@
  */
 import { conferirPrazos } from "../config.js";
 import { ehFerramenta } from "../tools/nomes.js";
-import { aceitaRaciocinio } from "../llm/index.js";
+import { aceitaRaciocinio, TIERS, tierValido } from "../llm/index.js";
+import { MODELO_ROTULO_PADRAO, problemaModeloRotulo } from "../llm/rotulador.js";
 
 /** Texto do aviso de agente suspenso (partida dos processos e verificar:env). */
 export const MSG_SUSPENSO = "agente SUSPENSO (#suspender): ninguém é atendido pela IA até #retomar";
@@ -70,6 +71,24 @@ export function verificarAmbiente(
     aviso("LLM_REASONING", `"${raciocinio}" com LLM_API=chat quebrou as ferramentas na verificação de 15/10 (issue #7); use none`);
   }
   if ((env.LLM_API ?? "chat") === "responses") aviso("LLM_API", "responses não foi validada nos evals; o piloto foi homologado com chat");
+  const tier = (env.LLM_SERVICE_TIER ?? "").trim();
+  if (tier && !tierValido(tier)) {
+    erro("LLM_SERVICE_TIER", `"${tier}" não existe: use ${TIERS.join(", ")} ou deixe vazio (tier padrão do projeto)`);
+  } else if (tier === "flex") {
+    aviso("LLM_SERVICE_TIER", "flex: metade do preço, mas a resposta pode demorar ou faltar capacidade (429) e o turno tem teto de 90 s; não use sozinho no atendimento sem medir");
+    if (env.LLM_MODEL && !aceitaRaciocinio(env.LLM_MODEL.trim())) {
+      aviso("LLM_SERVICE_TIER", `${env.LLM_MODEL} provavelmente não tem flex (a tabela de preços da OpenAI não lista flex para a família gpt-4)`);
+    }
+  } else if (tier) ok("LLM_SERVICE_TIER", tier);
+  const rotulo = (env.LLM_MODEL_ROTULO ?? "").trim();
+  const problemaRotulo = problemaModeloRotulo(rotulo);
+  if (problemaRotulo) erro("LLM_MODEL_ROTULO", problemaRotulo);
+  else if (rotulo && rotulo !== MODELO_ROTULO_PADRAO) {
+    aviso(
+      "LLM_MODEL_ROTULO",
+      `${rotulo}: o catálogo foi rotulado com ${MODELO_ROTULO_PADRAO} e só os produtos novos sairão com este modelo; compare a busca antes de trocar`
+    );
+  }
 
   // API da loja
   const modo = (env.BRINDEME_MODE ?? "").trim();

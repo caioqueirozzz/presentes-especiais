@@ -1,5 +1,5 @@
 /**
- * Rótulo de TIPO do produto, pelo `gpt-4o-mini` (spec §3.1).
+ * Rótulo de TIPO do produto, pelo modelo de LLM_MODEL_ROTULO (vazio = `gpt-4o-mini`, spec §3.1).
  *
  * Uma chamada curta por produto, com nome, categorias e os primeiros ~300
  * caracteres da descrição. O prompt leva ~15 exemplos e a lista de tipos já
@@ -11,8 +11,36 @@
  */
 import OpenAI from "openai";
 import { canonizarTipo } from "../catalogo/tipos.js";
+import { config } from "../config.js";
+import { aceitaRaciocinio } from "./index.js";
 
-export const MODELO_ROTULO = "gpt-4o-mini";
+/** Quando LLM_MODEL_ROTULO está vazia: o modelo com que o catálogo foi rotulado. */
+export const MODELO_ROTULO_PADRAO = "gpt-4o-mini";
+/** Id de modelo da OpenAI: gpt-4o-mini, gpt-6-luna, ft:gpt-4o-mini:org::abc. */
+const ID_DE_MODELO = /^[A-Za-z0-9][A-Za-z0-9._:-]*$/;
+
+/** O que há de errado em LLM_MODEL_ROTULO, ou null (vazia vale o padrão). */
+export function problemaModeloRotulo(valor: string | undefined): string | null {
+  const v = (valor ?? "").trim();
+  if (!v || ID_DE_MODELO.test(v)) return null;
+  return `LLM_MODEL_ROTULO="${v}" não é um id de modelo da OpenAI (ex.: gpt-4o-mini, gpt-6-luna): sem espaços, aspas ou vírgulas. Deixe vazia para usar ${MODELO_ROTULO_PADRAO}.`;
+}
+
+/** Modelo do rotulador de tipo e do classificador de arte. Valor inválido lança; a partida já barra antes. */
+export function modeloRotulo(valor: string | undefined = config.llmModelRotulo): string {
+  const problema = problemaModeloRotulo(valor);
+  if (problema) throw new Error(problema);
+  return (valor ?? "").trim() || MODELO_ROTULO_PADRAO;
+}
+
+/**
+ * O que muda no corpo da chamada curta conforme o modelo. Os de raciocínio recusam temperature e,
+ * sem reasoning_effort "none", gastariam o limite de 20 ou 60 tokens pensando e voltariam vazios.
+ */
+export function ajustesDoModelo(modelo: string, temperatura?: number): { reasoning_effort?: "none"; temperature?: number } {
+  if (aceitaRaciocinio(modelo)) return { reasoning_effort: "none" };
+  return temperatura === undefined ? {} : { temperature: temperatura };
+}
 /** Chamadas de rótulo em paralelo (spec §3.3). */
 export const CONCORRENCIA_ROTULO = 5;
 /** Tipos já usados enviados como referência: o suficiente para orientar sem estourar o prompt. */
@@ -27,6 +55,7 @@ export interface ClienteRotulo {
         response_format?: { type: "json_object" };
         max_completion_tokens?: number;
         temperature?: number;
+        reasoning_effort?: "none";
       }): Promise<{ choices: Array<{ message: { content: string | null } }> }>;
     };
   };
@@ -94,7 +123,7 @@ export async function rotularProduto(
   cliente: ClienteRotulo,
   produto: ProdutoParaRotular,
   tiposUsados: string[],
-  modelo = MODELO_ROTULO
+  modelo = modeloRotulo()
 ): Promise<string> {
   const resposta = await cliente.chat.completions.create({
     model: modelo,
@@ -104,6 +133,7 @@ export async function rotularProduto(
     ],
     response_format: { type: "json_object" },
     max_completion_tokens: 60,
+    ...ajustesDoModelo(modelo),
   });
   const bruto = resposta.choices[0]?.message.content ?? "";
   try {
@@ -135,6 +165,8 @@ export async function rotularEmLote(
   opcoes: { concorrencia?: number; modelo?: string; onProgresso?: (feitos: number, total: number) => void } = {}
 ): Promise<ResultadoRotulagem> {
   const concorrencia = Math.max(1, opcoes.concorrencia ?? CONCORRENCIA_ROTULO);
+  // Resolvido antes do laço: variável inválida para a rotulagem inteira, em vez de virar uma falha por produto
+  const modelo = opcoes.modelo ?? modeloRotulo();
   const tipos = new Map<string, string>();
   const falhas: ResultadoRotulagem["falhas"] = [];
   const vocabulario = new Set(tiposIniciais.filter(Boolean));
@@ -146,7 +178,7 @@ export async function rotularEmLote(
     while (proximo < produtos.length) {
       const p = produtos[proximo++];
       try {
-        const tipo = await rotularProduto(cliente, p, [...vocabulario].sort(), opcoes.modelo);
+        const tipo = await rotularProduto(cliente, p, [...vocabulario].sort(), modelo);
         if (tipo) {
           tipos.set(p.id, tipo);
           vocabulario.add(tipo);

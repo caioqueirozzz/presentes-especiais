@@ -2,7 +2,7 @@ import { readFileSync } from "fs";
 import { semRepetirCartoes, temProdutoRedigitado, textoDosCartoes, type Cartao } from "../tools/cartao.js";
 import { join, dirname } from "path";
 import { fileURLToPath } from "url";
-import type { LLMProvider, LLMMessage } from "../llm/types.js";
+import type { LLMProvider, LLMMessage, LLMResponse } from "../llm/types.js";
 import { tipoDito } from "./dadosDoCliente.js";
 import { novoPedidoIndevido } from "./novoPedido.js";
 import type { ConversationState, Mensagem } from "./state.js";
@@ -154,6 +154,45 @@ ${janela[0].content}`;
   }
   if (janela[0]?.role === "assistant") janela.unshift({ role: "user", content: ABERTURA_DO_TRECHO });
   return janela;
+}
+
+/** Soma as chamadas ao modelo de um turno: cada rodada de ferramenta reenvia o prompt inteiro e é cobrada. */
+class UsoDoTurno {
+  private chamadas = 0;
+  private ms = 0;
+  private entrada = 0;
+  private saida = 0;
+  private cache = 0;
+  private raciocinio = 0;
+
+  somar(r: LLMResponse, ms: number): void {
+    this.chamadas++;
+    this.ms += ms;
+    this.entrada += r.usage.input_tokens;
+    this.saida += r.usage.output_tokens;
+    this.cache += r.usage.cached_tokens ?? 0;
+    this.raciocinio += r.usage.reasoning_tokens ?? 0;
+  }
+
+  totais() {
+    return {
+      chamadas_llm: this.chamadas,
+      llm_ms: this.ms,
+      input_tokens_turno: this.entrada,
+      output_tokens_turno: this.saida,
+      cached_tokens_turno: this.cache,
+      reasoning_tokens_turno: this.raciocinio,
+    };
+  }
+}
+
+/** Erro de chamada ao modelo em poucas palavras, sem o corpo: o 429 do Flex vira "429 resource_unavailable". */
+export function descreverErroLLM(err: unknown, signal?: AbortSignal): string {
+  if (signal?.aborted) return "cancelada";
+  const e = err as { status?: unknown; code?: unknown; type?: unknown; message?: unknown };
+  const partes = [e?.status, e?.code ?? e?.type].filter((p) => typeof p === "string" || typeof p === "number");
+  if (partes.length > 0) return partes.join(" ");
+  return String(e?.message ?? err).slice(0, 200);
 }
 
 /** Provedor ou ferramenta que ignora o sinal não segura o turno depois do cancelamento. */
@@ -438,22 +477,44 @@ export async function runTurn(
   // Agentic loop
   let continueLoop = true;
   let rodadas = 0;
+  const usoDoTurno = new UsoDoTurno();
   while (continueLoop) {
     opcoes.signal?.throwIfAborted();
     if (++rodadas > MAX_RODADAS_DE_FERRAMENTA) {
       logger.log({ type: "alerta", gravidade: "alta", motivo: "rodadas_de_ferramenta_demais" });
       throw new Error(`turno passou de ${MAX_RODADAS_DE_FERRAMENTA} rodadas de ferramenta`);
     }
-    const response = await esperarOuCancelar(
-      llm.chat({
-        system: systemPrompt,
-        messages,
-        tools: llmTools,
-        model: config.llmModel,
-        signal: opcoes.signal,
-      }),
-      opcoes.signal
-    );
+    const inicioChamada = Date.now();
+    let response: LLMResponse;
+    try {
+      response = await esperarOuCancelar(
+        llm.chat({
+          system: systemPrompt,
+          messages,
+          tools: llmTools,
+          model: config.llmModel,
+          signal: opcoes.signal,
+        }),
+        opcoes.signal
+      );
+    } catch (err) {
+      logger.log({ type: "llm_chamada", rodada: rodadas, ms: Date.now() - inicioChamada, erro: descreverErroLLM(err, opcoes.signal) });
+      throw err;
+    }
+    const msChamada = Date.now() - inicioChamada;
+    usoDoTurno.somar(response, msChamada);
+    logger.log({
+      type: "llm_chamada",
+      rodada: rodadas,
+      ms: msChamada,
+      modelo: response.model,
+      service_tier: response.service_tier,
+      stop_reason: response.stop_reason,
+      ...(response.cortada ? { cortada: true } : {}),
+      ...response.usage,
+    });
+    // Corte no limite de tokens passava calado: virava end_turn com texto pela metade, ou ferramenta com argumentos {}
+    if (response.cortada) logger.log({ type: "alerta", gravidade: "alta", motivo: "resposta_cortada_max_tokens" });
 
     if (response.stop_reason === "tool_use") {
       const assistantContent = response.content;
@@ -920,6 +981,7 @@ export async function runTurn(
         input_tokens: response.usage.input_tokens,
         output_tokens: response.usage.output_tokens,
         ...(kbItens.size > 0 ? { kb_itens: [...kbItens] } : {}),
+        ...usoDoTurno.totais(),
       });
 
       // O histórico guarda o que o cliente viu: o modelo do turno seguinte e o CRM leem os cartões daqui.
