@@ -51,7 +51,10 @@ async function pgDriver(url: string): Promise<Driver> {
   pg.types.setTypeParser(20, (v) => Number(v));
   const pool: Pool = new pg.Pool({ connectionString: url, max: 5, idleTimeoutMillis: 30_000 });
   if (process.env.MIGRAR_NA_PARTIDA === "1") {
-    const client = await pool.connect();
+    const client = await pool.connect().catch(async (err) => {
+      await pool.end().catch(() => {});
+      throw err;
+    });
     try {
       const aplicadas = await runMigrations({ query: async (t, p) => (await client.query(t, p)).rows, exec: (t) => client.query(t) }, { trava: true });
       if (aplicadas.length) console.log(`Migrations aplicadas na partida: ${aplicadas.join(", ")}`);
@@ -83,7 +86,12 @@ async function pgDriver(url: string): Promise<Driver> {
 function driver(): Promise<Driver> {
   globalDb.__crmDriver ??= (() => {
     const url = databaseUrl();
-    return url.startsWith("pglite:") ? pgliteDriver(url.slice("pglite:".length) || "./.pglite") : pgDriver(url);
+    const abrindo = url.startsWith("pglite:") ? pgliteDriver(url.slice("pglite:".length) || "./.pglite") : pgDriver(url);
+    // Banco fora na partida: sem limpar, todo pedido repetiria a mesma falha até reiniciar o processo
+    abrindo.catch(() => {
+      if (globalDb.__crmDriver === abrindo) globalDb.__crmDriver = undefined;
+    });
+    return abrindo;
   })();
   return globalDb.__crmDriver;
 }

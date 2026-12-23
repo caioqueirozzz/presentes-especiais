@@ -62,12 +62,13 @@ async function conversaDoLead(leadId: string, jobId: string): Promise<string> {
 
 /**
  * A estimativa guardada no lead é a do pedido em curso. Vale para o job desse pedido; sem pedido_ref dos dois lados,
- * para o job mais recente do lead. undefined = o job é de outro pedido e fica sem linha de valores.
+ * para o job mais recente do lead, a não ser que a estimativa já seja do pedido de outro job. undefined = o job é de outro pedido e fica sem linha de valores.
  */
 async function estimativaDoJob(leadId: string, jobId: string): Promise<LeadQualification | null | undefined> {
   const [r] = await query<{ qualification: LeadQualification | null; pedido_ref: string | null; recente: boolean }>(
     `SELECT l.qualification, j.pedido_ref,
-       j.id = (SELECT id FROM design_jobs WHERE lead_id = $1 ORDER BY created_at DESC, id DESC LIMIT 1) AS recente
+       j.id = (SELECT id FROM design_jobs WHERE lead_id = $1 ORDER BY created_at DESC, id DESC LIMIT 1)
+         AND NOT EXISTS (SELECT 1 FROM design_jobs o WHERE o.lead_id = $1 AND o.id <> j.id AND o.pedido_ref = l.qualification->>'pedido_ref') AS recente
      FROM design_jobs j JOIN leads l ON l.id = j.lead_id WHERE j.id = $2 AND j.lead_id = $1`,
     [leadId, jobId]
   );

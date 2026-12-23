@@ -90,6 +90,16 @@ describe("worker acrescenta os valores ao briefing", () => {
     expect((await one<{ briefing: string }>("SELECT briefing FROM design_jobs WHERE id = $1", [jobId]))!.briefing).toBe(FICHA.briefing);
   });
 
+  it("job sem pedido, com a estimativa já ligada ao pedido de outro job: sem linha de valores", async () => {
+    await criarUsuario({ role: "DESIGNER" });
+    const leadId = await criarLead();
+    await query("UPDATE leads SET qualification = $2::jsonb WHERE id = $1", [leadId, JSON.stringify({ ...ESTIMATIVA, pedido_ref: "pedido-1" })]);
+    await query("INSERT INTO design_jobs (lead_id, origem, pedido_ref, stage, created_at) VALUES ($1, 'LIA', 'pedido-1', 'APROVADO', NOW() - interval '1 day')", [leadId]);
+    const { jobId } = await abrirOuAnexar({ leadId, origem: "VENDEDOR", imagens: [{ bytes: png, nome: "logo.png" }] });
+    expect(await processarJob((await pegarProximo())!, { fetchFn: fetchOk })).toBe("ok");
+    expect((await one<{ briefing: string }>("SELECT briefing FROM design_jobs WHERE id = $1", [jobId]))!.briefing).toBe(FICHA.briefing);
+  });
+
   describe("estimativa que sai depois do briefing", () => {
     const TEL = "5583999990001";
     const item = { nome_produto: "Guarda-chuva", cor: "Preto", quantidade: 50, preco_unitario: 37.19, subtotal: 1859.5 };
