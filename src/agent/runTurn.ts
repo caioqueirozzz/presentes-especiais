@@ -54,7 +54,7 @@ const ABERTURA_DO_TRECHO = "[início do trecho da conversa]";
 
 /** "Vou transferir" escrito sem chamar a ferramenta (4o-mini, eval 32): ninguém é avisado e o cliente fica esperando. */
 const PROMETE_TRANSFERIR =
-  /\b(vou|irei|vamos)\s+(te\s+|lhe\s+)?transferir\b|\b(estou|já estou)\s+(te\s+)?(transferindo|encaminhando)\b|\b(vou|irei|vamos)\s+(te\s+|lhe\s+)?(encaminhar|conectar|passar|chamar)\b[^.!?\n]{0,60}\b(atendente|equipe|pessoa|humano|especialista|consultor)/i;
+  /\b(vou|irei|vamos)\s+(te\s+|lhe\s+)?transferir\b|\b(estou|já estou)\s+(te\s+)?(transferindo|encaminhando)\b|\b(vou|irei|vamos)\s+(te\s+|lhe\s+)?(encaminhar|conectar|passar|chamar)\b[^.!?\n]{0,60}\b(atendente|atendimento|equipe|pessoa|humano|especialista|consultor|eles)/i;
 const COBRANCA_DE_TRANSFERENCIA =
   "[aviso do sistema, não do cliente] Sua resposta diz que vai transferir, mas transferir_humano não foi chamada e ninguém da equipe foi avisado. Se o caso é de transferência, chame transferir_humano agora com o motivo que o descreve; se não, responda ao cliente sem prometer transferência.";
 
