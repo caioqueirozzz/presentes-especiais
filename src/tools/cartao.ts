@@ -3,7 +3,7 @@
  * condição para mais unidades. Sem SKU e sem mínimo. O preço vem só da cotação exata do site.
  */
 import { cotou, type Cotacao, type ResultadoCotacao } from "../catalogo/cotacao.js";
-import { tokenizar } from "../busca/texto.js";
+import { palavrasDoModelo } from "../busca/texto.js";
 import type { ItemResposta } from "../contrato/esquemas.js";
 import { formatarParaWhatsApp } from "../contrato/texto.js";
 import { reais } from "./prepararOrcamento.js";
@@ -28,6 +28,8 @@ export interface DadosCartao {
   outras: string[];
   /** Cor pedida que não tem foto própria: o cartão sai sem imagem e diz isso. */
   cor_sem_foto?: string;
+  /** Cor pedida que o produto não tem: o cartão sai sem imagem e diz isso, mesmo que o modelo não diga. */
+  cor_inexistente?: string;
 }
 
 export const SEM_PRECO = "Valor a confirmar com a equipe.";
@@ -44,6 +46,7 @@ export function montarCartao(d: DadosCartao): Cartao {
   const cores = [...d.cotadas.map((c) => c.cor), ...d.outras].filter(Boolean);
   const linhas = [`*${d.nome}*`];
   if (cores.length) linhas.push(`Cores: ${cores.join(", ")}`);
+  if (d.cor_inexistente) linhas.push(`Este modelo não tem na cor ${d.cor_inexistente}.`);
   if (d.cor_sem_foto) linhas.push(`Não tenho foto na cor ${d.cor_sem_foto}.`);
   if (d.quantidade !== undefined) {
     linhas.push(...linhasDePreco(d.cotadas, d.quantidade, d.no_minimo ?? false));
@@ -141,16 +144,7 @@ const DIZ_QUE_NAO_TEM =
 const FIM_DO_MODELO = /\s+(?:entre|mas|por[ée]m|no momento|no cat[áa]logo|no nosso|nas op[çc][õo]es|em estoque|dispon[íi]ve(?:l|is)|para)\s.*$|\s+(?:no momento|no cat[áa]logo|em estoque|dispon[íi]ve(?:l|is))$/i;
 const NAO_E_MODELO = /\d|\b(?:prazo|pre[çc]o|valor|estoque|unidade|quantidade|informa[çc]|cart[ãa]o|cart[õo]es|op[çc][ãa]o|op[çc][õo]es)/i;
 
-/** Palavras para comparar o modelo pedido com o catálogo, sem plural nem gênero: "canecas vermelhas" casa com a cor Vermelho. */
-export const palavrasDoModelo = (texto: string): string[] =>
-  tokenizar(texto).map((p) =>
-    p.length > 3
-      ? p
-          .replace(/([uo])is$/, "$1l") // azuis → azul
-          .replace(/(?:is|il|el)$/, "l") // infantis e infantil; portáteis e portátil
-          .replace(/[ao]$/, "")
-      : p
-  );
+export { palavrasDoModelo };
 
 /** Mesma palavra com uma letra a mais, a menos ou trocada: o site escreve "Dray Fit". */
 function quaseIgual(a: string, b: string): boolean {
@@ -179,14 +173,61 @@ export function modeloQueNaoTemos(texto: string, doCliente: string, cartoes: Car
   return distintivas.every((p) => nosCartoes.some((n) => quaseIgual(p, n))) ? undefined : modelo;
 }
 
+/** O que a busca encontrou além dos cartões: vira o texto que vai antes deles (reunião com a loja, 22/12). */
+export interface ApresentacaoDaBusca {
+  /** O que foi buscado, como o cliente lê: "guarda-chuva". */
+  rotulo?: string;
+  cor?: string;
+  quantidade?: number;
+  /** Quantos produtos do catálogo atendem ao pedido. Ausente quando a busca não foi por tipo: o número não diria nada. */
+  total?: number;
+  /** Ainda há opções que o cliente não viu. */
+  tem_mais: boolean;
+  /** O cliente já tinha visto outras desta mesma busca. */
+  repeticao: boolean;
+  /** A cor pedida não serviu e os cartões são de outras: a loja não tem, ou tem e não atende (estoque, mínimo, valor). */
+  cor_ausente?: "nao_existe" | "nao_atende";
+  link: string;
+  /** Nome da categoria quando o link é dela; ausente quando é a página inicial. */
+  categoria?: string;
+}
+
+/** "na cor preta", não "na cor pretos": o cliente e o modelo escrevem a cor de qualquer jeito. */
+const corNoTexto = (cor: string): string => cor.replace(/^(pret|branc|vermelh|amarel|rox|dourad|pratead)[oa]s?$/i, "$1a");
+
+function fraseDaBusca(quantos: number, b: ApresentacaoDaBusca): string {
+  const opcoes = (n: number) => (n === 1 ? "opção" : "opções");
+  const estas = quantos === 1 ? "esta opção" : "estas opções";
+  if (b.cor_ausente) {
+    const oQue = `${b.rotulo ?? "opções"} na cor ${corNoTexto(b.cor ?? "")}`;
+    return `Não temos ${oQue}${b.cor_ausente === "nao_atende" ? " para o seu pedido" : ""}, mas separei ${estas} em outra cor.`;
+  }
+  if (b.total === undefined) return b.repeticao ? `Separei mais ${quantos} ${opcoes(quantos)} para você.` : `Separei ${estas} para você.`;
+  const alvo = `${b.rotulo ? ` de ${b.rotulo}` : ""}${b.cor ? ` na cor ${corNoTexto(b.cor)}` : ""}${b.quantidade ? ` para ${b.quantidade} unidades` : ""}`;
+  const total = Math.max(b.total, quantos);
+  if (b.repeticao) return `Separei mais ${quantos} das ${total} ${opcoes(total)}${alvo}.${b.tem_mais ? "" : " Com estas, você já viu todas."}`;
+  return `Temos ${total} ${opcoes(total)}${alvo}.${total > quantos ? ` Separei ${quantos} para te mostrar.` : ""}`;
+}
+
 /**
  * Com cartão no turno o texto é fixo: o modelo vazava jargão ("cartões enviados") e listava o produto (dogfooding de 09/11).
  * `naoTemos`: o modelo pedido que a loja não tem, dito antes da alternativa.
  */
-export function textoDosCartoes(quantos: number, saudacao?: string, naoTemos?: string): string {
-  const oferta = quantos === 1 ? "eparei esta opção para você. Te agrada?" : "eparei estas opções para você. Qual te agrada?";
-  const frase = naoTemos ? `Não temos ${naoTemos}, mas s${oferta}` : `S${oferta}`;
-  return saudacao ? `${saudacao} ${frase}` : frase;
+export function textoDosCartoes(quantos: number, saudacao?: string, naoTemos?: string, busca?: ApresentacaoDaBusca): string {
+  const estas = quantos === 1 ? "esta opção" : "estas opções";
+  const frase = naoTemos
+    ? `Não temos ${naoTemos}, mas separei ${estas} para você.`
+    : busca
+      ? fraseDaBusca(quantos, busca)
+      : `Separei ${estas} para você.`;
+  const partes = [
+    ...(saudacao ? [saudacao] : []),
+    frase,
+    quantos === 1 ? "Te agrada?" : "Qual te agrada?",
+    ...(busca?.tem_mais ? ["Se não gostar, é só me dizer que mostro outras."] : []),
+  ];
+  const site = busca && (busca.categoria ? `Você também pode ver a categoria ${busca.categoria} no nosso site: ${busca.link}` : `Nosso catálogo completo está no site: ${busca.link}`);
+  return [partes.join(" "), ...(site ? [site] : [])].join("\n\n");
 }
 
 /** Com cartão: o texto do modelo num balão só, antes dos cartões (dogfooding de 09/11: 4 balões era carga demais). */

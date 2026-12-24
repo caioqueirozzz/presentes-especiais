@@ -13,9 +13,10 @@
  * o dado fresco. Produto que não pode ser verificado não é sugerido.
  */
 import { IndiceBM25, type TermoConsulta, type PontuacaoDocumento } from "../busca/bm25.js";
-import { tokenizar } from "../busca/texto.js";
+import { palavrasDoModelo, tokenizar } from "../busca/texto.js";
 import { sinonimosDe } from "../busca/sinonimos.js";
 import type { BrindeMeClient } from "../integrations/brindeme/client.js";
+import type { Product } from "../integrations/brindeme/types.js";
 import { translateApiError, ApiError, type FalhaApi } from "../integrations/brindeme/errors.js";
 import type { FaixaPreco, IndiceCatalogo, ProdutoIndexado } from "./indice.js";
 import { construirRegistro } from "./indice.js";
@@ -39,6 +40,8 @@ import {
 import { pontuarCatalogo, semNotaSemantica, tipoDaConsulta, type MotorSemantico } from "./semantica.js";
 import { logarBuscaDegradada } from "./logBusca.js";
 import { canonizarTipo } from "./tipos.js";
+import { soNaCor } from "./cores.js";
+import { categoriaDaMaioria } from "./site.js";
 
 /** Quantas opções o agente apresenta (Fase 1: no máximo 3 por vez). */
 export const MAX_OPCOES = 3;
@@ -63,6 +66,10 @@ export interface PedidoRecomendacao {
   ocasiao?: string;
   /** Tipo que o cliente nomeou ("camiseta", "caneca"). Com ele, só produtos desse tipo são candidatos. */
   tipoProduto?: string;
+  /** Cor pedida: só entram produtos que a têm, e a oferta traz só ela. */
+  cor?: string;
+  /** Produtos que o cliente já viu e não quis: contam no total, mas não voltam. */
+  jaVistos?: string[];
 }
 
 export interface Dependencias {
@@ -85,6 +92,10 @@ export interface ItemRecomendado {
   relevancia: number;
   /** Cotação exata do site das primeiras cores de `oferta.cores` (até 6), na mesma ordem. Vazio sem quantidade. */
   cotacoes: ResultadoCotacao[];
+  /** Só com cor pedida: a foto dela, ou `null` se o site não tem (foto de outra cor não vai como se fosse a pedida). */
+  fotoDaCor?: string | null;
+  /** Só com cor pedida: as demais cores que atendem ao pedido. */
+  outrasCores?: OfertaOk["cores"];
 }
 
 export type Ajuste = (
@@ -143,7 +154,20 @@ export type Recomendacao =
       naoVerificados: number;
       /** Candidatos que passaram no índice mas falharam nas regras com o dado fresco. */
       descartadosNaRevalidacao: number;
+      /** Produtos que atendem ao pedido. `null` sem filtro de tipo: aí entra o catálogo quase todo e o número não diz nada. */
+      total: number | null;
+      /** O total conta só os que têm o complemento da consulta ("garrafa térmica"), não o tipo inteiro. */
+      totalDoComplemento: boolean;
+      temMais: boolean;
+      /** Parte do que atende o cliente já viu antes. */
+      repeticao: boolean;
+      /** Categoria do site de onde vem a maioria. */
+      categoria: string | null;
     }
+  /** O cliente já viu tudo o que atende ao pedido. */
+  | { tipo: "sem_mais"; vistos: number; categoria: string | null; ocasioes: string[] }
+  /** Há produtos do que ele pediu, mas nenhum cadastrado na cor. */
+  | { tipo: "nenhum_na_cor"; ocasioes: string[] }
   | {
       tipo: "nenhum";
       motivo: "sem_correspondencia" | "regras_nao_fecham";
@@ -290,7 +314,7 @@ async function candidatosSemanticos(
   pedido: PedidoRecomendacao,
   consulta: ConsultaInterpretada,
   deps: Dependencias
-): Promise<{ candidatos: Candidato[]; nenhumDoTipo: boolean } | null> {
+): Promise<{ candidatos: Candidato[]; nenhumDoTipo: boolean; porTipo: boolean } | null> {
   const motor = deps.semantica;
   if (!motor) return null;
 
@@ -334,7 +358,7 @@ async function candidatosSemanticos(
   );
 
   // Com tipo pedido e nada acima do piso: o catálogo não tem esse tipo de produto.
-  if (tipoPedido && pontuacoes.size === 0 && reserva.length === 0) return { candidatos: [], nenhumDoTipo: true };
+  if (tipoPedido && pontuacoes.size === 0 && reserva.length === 0) return { candidatos: [], nenhumDoTipo: true, porTipo: true };
 
   const admitidos: Candidato[] = [];
   for (const p of produtos) {
@@ -351,7 +375,27 @@ async function candidatosSemanticos(
   // fica em ~0,2–0,6 e deixaria o peso da ocasião mandar na ordem.
   const melhor = Math.max(0, ...admitidos.map((c) => c.similaridade));
   const candidatos = admitidos.map((c) => ({ ...c, similaridade: melhor > 0 ? c.similaridade / melhor : 0 }));
-  return { candidatos: [...candidatos, ...reserva], nenhumDoTipo: false };
+  return { candidatos: [...candidatos, ...reserva], nenhumDoTipo: false, porTipo: filtrando };
+}
+
+const MAX_PALAVRAS_DO_COMPLEMENTO = 2;
+
+/**
+ * Os aprovados que trazem o complemento da consulta: "garrafa térmica" filtra pelo tipo "garrafa", e o total de garrafas
+ * não é o de térmicas. `null` sem complemento ou com um texto longo demais para ser só o nome do produto.
+ */
+function comComplemento<T extends { produto: ProdutoIndexado }>(aprovados: T[], pedido: PedidoRecomendacao): T[] | null {
+  const fora = new Set(palavrasDoModelo(`${pedido.tipoProduto ?? ""} ${pedido.cor ?? ""} ${pedido.ocasiao ?? ""}`));
+  const uteis = new Set(tokenizar(pedido.consulta, { semGenericasDeProduto: true }));
+  const complemento = tokenizar(pedido.consulta)
+    .filter((t) => uteis.has(t) && !/\d/.test(t))
+    .flatMap((t) => palavrasDoModelo(t))
+    .filter((t) => !fora.has(t));
+  if (!pedido.tipoProduto || complemento.length === 0 || complemento.length > MAX_PALAVRAS_DO_COMPLEMENTO) return null;
+  return aprovados.filter(({ produto: p }) => {
+    const doProduto = new Set(palavrasDoModelo([p.nome, p.slug.replace(/-/g, " "), ...p.categorias, p.descricao].join(" ")));
+    return complemento.every((c) => doProduto.has(c));
+  });
 }
 
 function orcamentoDe(p: PedidoRecomendacao): Orcamento {
@@ -381,10 +425,18 @@ export async function recomendar(
     return { tipo: "nenhum_do_tipo", tipoPedido: pedido.tipoProduto ?? "", ocasioes: consulta.ocasioes };
   }
 
-  const candidatos: Candidato[] = semantico
+  const deTodasAsCores: Candidato[] = semantico
     ? semantico.candidatos
     : candidatosLexicais(produtos, consulta, deps);
+  const cor = pedido.cor;
+  const candidatos = cor
+    ? deTodasAsCores.flatMap((c) => {
+        const produto = soNaCor(c.produto, cor);
+        return produto ? [{ ...c, produto }] : [];
+      })
+    : deTodasAsCores;
 
+  if (candidatos.length === 0 && deTodasAsCores.length > 0) return { tipo: "nenhum_na_cor", ocasioes: consulta.ocasioes };
   if (candidatos.length === 0) {
     return {
       tipo: "nenhum",
@@ -425,6 +477,17 @@ export async function recomendar(
       a.produto.nome.localeCompare(b.produto.nome, "pt-BR")
   );
 
+  const jaVistos = new Set(pedido.jaVistos ?? []);
+  const fila = aprovados.filter((c) => !jaVistos.has(c.produto.id));
+  const vistos = aprovados.length - fila.length;
+  const semMais = (): Recomendacao => ({
+    tipo: "sem_mais",
+    vistos,
+    categoria: semantico?.porTipo ? categoriaDaMaioria(aprovados.map((c) => c.produto), produtos, pedido.consulta) : null,
+    ocasioes: consulta.ocasioes,
+  });
+  if (vistos > 0 && fila.length === 0) return semMais();
+
   // --- revalidação ao vivo --------------------------------------------------------
   const itens: ItemRecomendado[] = [];
   let naoVerificados = 0;
@@ -435,10 +498,10 @@ export async function recomendar(
 
   for (
     let cursor = 0;
-    itens.length < MAX_OPCOES && cursor < aprovados.length && verificados < MAX_REVALIDACOES;
+    itens.length < MAX_OPCOES && cursor < fila.length && verificados < MAX_REVALIDACOES;
     cursor += TAMANHO_LOTE
   ) {
-    const lote = aprovados.slice(cursor, cursor + TAMANHO_LOTE);
+    const lote = fila.slice(cursor, cursor + TAMANHO_LOTE);
     verificados += lote.length;
 
     const respostas = await Promise.all(
@@ -468,7 +531,12 @@ export async function recomendar(
         descartados++;
         continue;
       }
-      const registro = construirRegistro(r.fresco, agora(), r.c.produto.etiquetas_embutidas);
+      const completo = construirRegistro(r.fresco, agora(), r.c.produto.etiquetas_embutidas);
+      const registro = cor ? soNaCor(completo, cor) : completo;
+      if (!registro) {
+        descartados++;
+        continue;
+      }
       const oferta = calcularOferta(registro, pedido.quantidade, orcamento);
       if (!oferta.ok) {
         descartados++;
@@ -511,11 +579,17 @@ export async function recomendar(
         ocasiaoConfere: r.c.ocasiaoConfere,
         relevancia: relevancia(r.c),
         cotacoes,
+        ...(cor ? daCorPedida(r.fresco, completo, cores, pedido.quantidade, orcamento) : {}),
       });
     }
   }
 
   if (itens.length > 0) {
+    const doComplemento = semantico?.porTipo ? comComplemento(aprovados, pedido) : null;
+    const mostrados = new Set(itens.map((i) => i.produto.id));
+    // Só vale contar pelo complemento se tudo o que vai na tela o tem
+    const totalDoComplemento = doComplemento !== null && itens.every((i) => doComplemento.some((c) => c.produto.id === i.produto.id));
+    const contados = totalDoComplemento ? doComplemento : aprovados;
     return {
       tipo: "encontrados",
       itens,
@@ -525,12 +599,19 @@ export async function recomendar(
       ocasioes: consulta.ocasioes,
       naoVerificados,
       descartadosNaRevalidacao: descartados,
+      total: semantico?.porTipo ? Math.max(itens.length, contados.length - descartados) : null,
+      totalDoComplemento,
+      temMais: fila.filter((c) => !mostrados.has(c.produto.id)).length > descartados,
+      repeticao: vistos > 0,
+      categoria: semantico?.porTipo ? categoriaDaMaioria(contados.map((c) => c.produto), produtos, pedido.consulta) : null,
     };
   }
 
   // Nada confirmado. Se a API falhou e nenhuma conferência deu certo, o problema
   // é de infraestrutura, não de catálogo — o agente não deve dizer "não temos".
   if (primeiraFalha && sucessosNaApi === 0) return { tipo: "falha_api", erro: primeiraFalha };
+
+  if (vistos > 0) return semMais();
 
   // --- passo 5: explicar e propor o ajuste mais próximo -----------------------------
   reprovados.sort((a, b) => b.relevancia - a.relevancia);
@@ -542,6 +623,25 @@ export async function recomendar(
     ajustes: await precificarAjustes(propor(reprovados.slice(0, MAX_PARA_EXPLICAR), pedido, orcamento), deps.client, agora),
     ocasioes: consulta.ocasioes,
     descartadosNaRevalidacao: descartados,
+  };
+}
+
+/** A foto da cor pedida e as outras cores que também servem. */
+function daCorPedida(
+  fresco: Product,
+  completo: ProdutoIndexado,
+  cores: OfertaOk["cores"],
+  quantidade: number | undefined,
+  orcamento: Orcamento
+): Pick<ItemRecomendado, "fotoDaCor" | "outrasCores"> {
+  const daCor = new Set(cores.map((c) => c.subproduto_id));
+  const foto = fresco.subproducts.find((s) => daCor.has(s.id) && s.image_url)?.image_url;
+  // Produto que só existe nessa cor: a foto principal já é dela
+  const soEssaCor = completo.subprodutos.every((s) => daCor.has(s.id));
+  const todas = calcularOferta(completo, quantidade, orcamento);
+  return {
+    fotoDaCor: foto ?? (soEssaCor ? completo.imagem_url : null),
+    outrasCores: todas.ok ? todas.cores.filter((c) => !daCor.has(c.subproduto_id)) : [],
   };
 }
 

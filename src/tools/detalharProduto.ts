@@ -3,6 +3,7 @@ import type { BrindeMeClient } from "../integrations/brindeme/client.js";
 import { ApiError, translateApiError } from "../integrations/brindeme/errors.js";
 import { discutirProduto, lembrarDetalhado, type ConversationState } from "../agent/state.js";
 import { cotarAoVivo, cotou, guardarCotacoes, MAX_CORES_COTADAS, type ResultadoCotacao } from "../catalogo/cotacao.js";
+import { corCasa } from "../catalogo/cores.js";
 import { proximoDegrau } from "../catalogo/faixasDeVenda.js";
 import { ehSobDemanda } from "../catalogo/sobDemanda.js";
 import { montarCartao, palavrasDoModelo, SEM_ESTOQUE_OFERECA_HUMANO, type Cartao } from "./cartao.js";
@@ -40,9 +41,15 @@ export async function detalharProdutoHandler(
     // para resolver o item sem varrer o catálogo inteiro.
     for (const s of p.subproducts) state.subprodutoParaProduto[s.id] = p.id;
     discutirProduto(state, p.id, p.name);
-    lembrarDetalhado(state, { id: p.id, nome: p.name, cores: activeSubs.map((s) => ({ subproduto_id: s.id, cor: s.color })) });
-
     const atende = (s: (typeof activeSubs)[number]) => sobDemanda || (q ? s.stock >= q : s.stock > 0);
+    const daCor = input.cor ? acharCor(activeSubs, input.cor) : undefined;
+    lembrarDetalhado(state, {
+      id: p.id,
+      nome: p.name,
+      cores: activeSubs.map((s) => ({ subproduto_id: s.id, cor: s.color })),
+      ...(daCor && atende(daCor) ? { corPedida: daCor.color } : {}),
+    });
+
     const disponiveis = activeSubs.filter(atende);
     const precos = new Map<string, number>();
     let cotadas: Array<{ cor: string; cotacao: ResultadoCotacao }> = [];
@@ -65,16 +72,19 @@ export async function detalharProdutoHandler(
       atende_quantidade: q ? atende(s) : null,
     }));
 
-    const daCor = input.cor ? acharCor(activeSubs, input.cor) : undefined;
+    // "Quero em azul" com Azul claro e Azul escuro: nenhuma é "a" cor, mas dizer que não tem azul seria falso
+    const parecidas = input.cor && !daCor ? activeSubs.filter((s) => corCasa(input.cor!, s.color)) : [];
+    const corInexistente = Boolean(input.cor) && !daCor && parecidas.length === 0;
     // Foto de outra cor nunca vai como se fosse a pedida
     const corSemFoto = input.cor && !daCor?.image_url ? (daCor?.color ?? input.cor) : undefined;
+    const semEstoqueNaCor = daCor && !atende(daCor) && disponiveis.length > 0;
 
     const cartoes: Cartao[] = [
       montarCartao({
         produto_id: p.id,
         nome: p.name,
         imagem_url: corSemFoto ? null : (daCor?.image_url ?? p.images[0]?.url ?? null),
-        cor_sem_foto: corSemFoto,
+        ...(corInexistente ? { cor_inexistente: input.cor } : { cor_sem_foto: corSemFoto }),
         quantidade: cotadas.length ? q : undefined,
         cotadas,
         outras: disponiveis.slice(cotadas.length).map((s) => s.color),
@@ -96,7 +106,13 @@ export async function detalharProdutoHandler(
           ? { aviso: `Abaixo do pedido mínimo de ${p.min_quantity} un.: não há preço para essa quantidade. Diga o mínimo ao cliente.` }
           : {}),
       imagens: p.images.map((i) => i.url),
-      ...(input.cor && !daCor ? { aviso_cor: `Não há a cor "${input.cor}" ativa neste produto. Diga isso e ofereça as cores de subprodutos_ativos.` } : {}),
+      ...(corInexistente
+        ? { aviso_cor: `Este produto não existe na cor "${input.cor}". Diga isso com clareza, cite as cores de subprodutos_ativos e ofereça buscar outros modelos nessa cor (buscar_produtos com cor).` }
+        : parecidas.length
+          ? { aviso_cor: `Há mais de uma cor parecida: ${parecidas.map((s) => s.color).join(", ")}. Pergunte qual delas.` }
+          : semEstoqueNaCor
+            ? { aviso_cor: `A cor ${daCor.color} existe, mas está sem estoque${q ? ` para ${q} un.` : ""}. Diga isso, cite as cores ${q ? "de cores_que_atendem_quantidade" : "disponíveis"} e ofereça o atendimento humano para confirmar.` }
+            : {}),
       ...(daCor && corSemFoto ? { aviso_foto: `Não temos foto na cor ${daCor.color}. Diga isso; não apresente foto de outra cor como se fosse esta.` } : {}),
       personalizacoes: p.customizations.map((c) => `${c.type}: ${c.description}`),
       cartoes,

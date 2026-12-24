@@ -26,6 +26,7 @@ import {
   URL_TEMPORARIA_S,
   custoDoUsage,
   montarPrompt,
+  notaDaPrevia,
   pegarProximaPrevia,
   processarPrevia,
 } from "@/lib/designIa/previa";
@@ -119,7 +120,7 @@ describe("funções puras", () => {
     expect(montarPrompt({ produtoNome: "Camisa", posicao: "nas costas", cor: "Preta" })).toMatch(/estampa nas costas[\s\S]*Produto na cor Preta/);
   });
 
-  const ILUSTRATIVA = "Prévia ilustrativa da sua logo no produto Camisa Dray Fit. A arte final é conferida pela nossa equipe de design antes da produção.";
+  const ILUSTRATIVA = "Prévia da sua logo no produto Camisa Dray Fit. A imagem é meramente ilustrativa: a arte final é conferida pela nossa equipe de design antes da produção e pode ter ajustes, inclusive na posição da personalização.";
 
   it("LEGENDA_PREVIA com o ajuste ligado convida a pedir a mudança", () => {
     process.env.PREVIA_AJUSTE = "1";
@@ -134,13 +135,19 @@ describe("funções puras", () => {
   });
 
   it("LEGENDA_PREVIA da versão 2", () => {
-    expect(LEGENDA_PREVIA("Camisa Dray Fit", 2)).toMatch(/^Nova prévia \(versão 2\) da sua logo no produto Camisa Dray Fit\. A arte final/);
+    expect(LEGENDA_PREVIA("Camisa Dray Fit", 2)).toMatch(/^Nova prévia \(versão 2\) da sua logo no produto Camisa Dray Fit\. A imagem é meramente ilustrativa: .*pode ter ajustes, inclusive na posição/);
+  });
+
+  it("nota da prévia com nome comprido: cabe nos 500 da ponte e fecha o marcador", () => {
+    const nota = notaDaPrevia({ produto_nome: "Conjunto ".repeat(40), produto_cor: "Azul", versao: 1 }, LEGENDA_PREVIA("Conjunto ".repeat(40), 1, "Azul"));
+    expect(nota.length).toBeLessThanOrEqual(500);
+    expect(nota).toMatch(/^\[Prévia enviada ao cliente: [^\]]*"\]$/);
   });
 });
 
 describe("fila", () => {
   it("LEGENDA_PREVIA com cor diz a cor, para o cliente distinguir as prévias", () => {
-    expect(LEGENDA_PREVIA("Caixa de Som", 1, "Prata")).toMatch(/^Prévia ilustrativa da sua logo no produto Caixa de Som na cor Prata\. A arte final/);
+    expect(LEGENDA_PREVIA("Caixa de Som", 1, "Prata")).toMatch(/^Prévia da sua logo no produto Caixa de Som na cor Prata\. A imagem é meramente ilustrativa/);
     expect(LEGENDA_PREVIA("Caixa de Som", 2, "Prata")).toMatch(/^Nova prévia \(versão 2\) da sua logo no produto Caixa de Som na cor Prata\./);
   });
 

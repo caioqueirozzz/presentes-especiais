@@ -20,7 +20,8 @@ import type { CanalWwebjs } from "./sessao.js";
  *  POST /devolver           { telefone, nota?, consumidas? } → devolve a conversa à IA; consumidas não chegam a ela
  *  POST /enviar-midia       { telefone, url, legenda } → { id } (foto do mockup; vale como atendente, igual ao /enviar)
  *  POST /enviar-previa      { telefone, url?, legenda, chave, nota } → { ok } (prévia da logo: sai como a Lia, que não pausa;
- *                           com atendente na conversa, 409 { erro: "atendente" })
+ *                           com atendente na conversa, 409 { erro: "atendente" }). Sem url sai só o texto: a
+ *                           retomada de lead parado do CRM usa a mesma rota
  *  POST /encaminhar-design  { telefone, requested_by? } → { jobId, imagens } (abre o job com os arquivos da conversa)
  *  GET  /lia                modo da Lia (ligada | teste | desligada) e números de teste
  *  POST /lia                { modo, numerosTeste } → grava e passa a valer na hora

@@ -34,6 +34,8 @@ export const config = {
   llmModelRotulo: process.env.LLM_MODEL_ROTULO ?? "",
   assistantName: process.env.ASSISTANT_NAME ?? "Lia",
   storeName: process.env.STORE_NAME ?? "Presentes Especiais",
+  /** Site da loja: os links de categoria que a Lia manda partem daqui. */
+  siteUrl: (process.env.SITE_URL || "https://presentesespeciais.com.br").replace(/\/+$/, ""),
 
   brindeMe: {
     /** "mock" usa os JSONs de mocks/; "http" bate na API real. Sem padrão: em produção o agente não sobe sem dizer qual. */

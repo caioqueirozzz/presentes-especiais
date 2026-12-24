@@ -37,7 +37,7 @@ const AFIRMA_AJUSTE = new RegExp(
 );
 /** Diz que vai mandar outra prévia. */
 const AFIRMA_ENVIO =
-  /\b(?:em breve|em instantes|daqui a pouco|logo|ja)\b[^.!?\n]{0,40}\b(?:envio|mando|mostro|enviarei|mandarei)\b|\b(?:envio|mando|enviarei|mandarei|vou (?:te )?(?:enviar|mandar|mostrar|gerar|montar|preparar))\b[^.!?\n]{0,60}\b(?:previa|mockup|versao)\b/;
+  /\b(?:em breve|em instantes|daqui a pouco|logo|ja)\b[^.!?\n]{0,40}\b(?:envio|mando|mostro|enviarei|mandarei)\b|\b(?:envio|mando|enviarei|mandarei|(?:vou|irei) (?:te |ja )?(?:enviar|mandar|mostrar|gerar|montar|preparar|verificar|conferir|checar|providenciar|solicitar|pedir|ver))\b[^.!?\n]{0,60}\b(?:previa|mockup|versao)\b/;
 const ASSUNTO_PREVIA = /\b(?:previas?|logos?|logomarca|artes?|mockup|estampa|versao)\b/;
 /** "Vou ajustar a quantidade", "logo te envio o orçamento": é do pedido, não da prévia. */
 const ASSUNTO_PEDIDO = /\b(?:quantidades?|orcamento|valor(?:es)?|preco|estimativa|resumo|prazo|nome|e-?mail|cadastro|unidades)\b/;

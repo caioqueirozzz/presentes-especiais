@@ -47,7 +47,7 @@ describe("cartões no turno", () => {
 Qual cor?`),
     ]);
     const r = await runTurn("quero 50 canecas", state, llm, new MockBrindeMeClient(), new Logger(state.conversaId));
-    expect(r.response).toMatch(/^Separei est.+ para você\. (Te|Qual te) agrada\?$/);
+    expect(r.response).toMatch(/^Separei est.+ para você\. (Te|Qual te) agrada\?/);
     expect(state.historico.at(-1)!.content).not.toContain("a confirmar");
   });
 

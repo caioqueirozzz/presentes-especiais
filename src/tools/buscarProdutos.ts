@@ -6,7 +6,9 @@ import { FileOccasionTagStore, rotuloDaOcasiao, type OccasionTagStore } from "..
 import { recomendar, type Ajuste, type Recomendacao } from "../catalogo/recomendar.js";
 import type { MotivoInelegivel } from "../catalogo/oferta.js";
 import { cotou, guardarCotacoes, type Cotacao } from "../catalogo/cotacao.js";
-import { montarCartao, palavrasDoModelo } from "./cartao.js";
+import { corDaConsulta } from "../catalogo/cores.js";
+import { linkDaCategoria } from "../catalogo/site.js";
+import { montarCartao, palavrasDoModelo, type ApresentacaoDaBusca } from "./cartao.js";
 import { arredondar } from "../integrations/brindeme/mappers.js";
 import { MotorSemantico } from "../catalogo/semantica.js";
 import { canonizarTipo } from "../catalogo/tipos.js";
@@ -38,6 +40,14 @@ export const buscarProdutosSchema = z.object({
     .optional()
     .describe("Valor total que o cliente quer gastar, em reais. Exige quantidade"),
   ocasiao: z.string().optional().describe("Ocasião do brinde (ex: natal, dia das mães, onboarding, corporativo)"),
+  cor: z
+    .string()
+    .optional()
+    .describe("Cor que o cliente pediu ('guarda-chuva preto' → preto): só vêm produtos nessa cor. Preencha sempre que ele citar uma; omita se não citou"),
+  mais_opcoes: z
+    .boolean()
+    .optional()
+    .describe("true quando ele não gostou das opções mostradas ou pediu para ver mais: repita a mesma busca com este campo e vêm outros produtos"),
 });
 
 export type BuscarProdutosInput = z.infer<typeof buscarProdutosSchema>;
@@ -138,10 +148,32 @@ function semEstoqueRecente(state: ConversationState): ConversationState["buscaSe
 function repeteSemEstoque(state: ConversationState, input: BuscarProdutosInput): boolean {
   const antes = semEstoqueRecente(state);
   if (!antes || antes.quantidade !== input.quantidade) return false;
+  if (antes.cor !== corDoPedido(input)) return false;
   const tipo = canonizarTipo(input.tipo_produto ?? "");
   if (tipo) return tipo === antes.tipo;
   const consulta = canonizarTipo(input.consulta);
   return consulta === antes.consulta || consulta === antes.tipo;
+}
+
+const corDoPedido = (input: BuscarProdutosInput): string | undefined => input.cor?.trim().toLowerCase() || corDaConsulta(input.consulta);
+
+/** "não gostei", "tem outras opções?", "mostra o resto": vale mesmo quando o modelo esquece mais_opcoes. */
+const PEDE_MAIS =
+  /\bn[ãa]o\s+(?:gostei|curti|me\s+agradou|me\s+agradaram)|\b(?:outr[ao]s|mais)\s+(?:algum\w*\s+)?(?:op[çc][õo]es|op[çc][ãa]o|modelos?|sugest[õo]es)|\b(?:mostra|mostre|manda|mande|ver|vejo)\s+(?:[ao]\s+resto|(?:[ao]s\s+)?outr[ao]s|mais)\b(?!\s+\d)|\btem\s+(?:mais|outr[ao]s)\s*\??\s*$/i;
+
+function pedeMais(state: ConversationState, input: BuscarProdutosInput): boolean {
+  if (input.mais_opcoes) return true;
+  const ultima = mensagensDoPedido(state).filter((m) => m.role === "user").at(-1);
+  return ultima !== undefined && PEDE_MAIS.test(ultima.content);
+}
+
+/** O que o cliente lê em "Temos 62 opções de …": o nome do produto, sem a cor, que vai à parte. */
+function rotuloDaBusca(input: BuscarProdutosInput, comComplemento: boolean): string | undefined {
+  const tipo = input.tipo_produto?.trim().toLowerCase();
+  if (!comComplemento && tipo) return tipo;
+  let consulta = input.consulta.toLowerCase();
+  for (const cor of [input.cor?.toLowerCase(), corDaConsulta(consulta)]) if (cor) consulta = consulta.replace(cor, " ");
+  return consulta.replace(/\b\d+\b/g, " ").replace(/\s+/g, " ").trim() || tipo;
 }
 
 const COMO_BUSCAR_OUTRAS =
@@ -179,8 +211,26 @@ function guardarNecessidade(state: ConversationState, input: BuscarProdutosInput
   if (input.orcamento_total) n.orcamentoTotal = input.orcamento_total;
 }
 
-function formatar(r: Recomendacao, input: BuscarProdutosInput, state: ConversationState): unknown {
+function formatar(r: Recomendacao, input: BuscarProdutosInput, state: ConversationState, corAusente?: ApresentacaoDaBusca["cor_ausente"]): unknown {
   switch (r.tipo) {
+    case "sem_mais":
+      return {
+        resultado: "sem_mais_opcoes",
+        ja_vistas: r.vistos,
+        link_do_site: linkDaCategoria(r.categoria).link,
+        instrucao_ao_agente:
+          "O cliente já viu todas as opções que atendem ao pedido. Diga isso em uma frase, mande o link_do_site e pergunte se ele quer outra cor, outro valor ou outro tipo de produto. Não reapresente as mesmas como se fossem novas.",
+      };
+
+    case "nenhum_na_cor":
+      return {
+        resultado: "nenhum_produto_encontrado",
+        motivo: "cor_inexistente",
+        razao: `Nenhum produto do que ele pediu tem a cor "${corDoPedido(input)}".`,
+        ajustes_sugeridos: [] as Ajuste[],
+        instrucao_ao_agente: "Diga que não temos esse produto nessa cor e pergunte se ele quer ver em outra cor.",
+      };
+
     case "indice_vazio":
       return {
         erro: {
@@ -245,18 +295,35 @@ function formatar(r: Recomendacao, input: BuscarProdutosInput, state: Conversati
       state.ultimasOpcoesApos = marcaUltimaMensagemCliente(state);
       state.escolhaRecusada = undefined; // a recusa valia para a lista anterior
       state.escolhidosSemFicha = undefined;
-      state.ultimasOpcoes = r.itens.map(({ produto, oferta }) => ({
+      state.ultimasOpcoes = r.itens.map(({ produto, oferta, outrasCores }) => ({
         id: produto.id,
         nome: produto.nome,
-        cores: oferta.cores.map((c) => ({ subproduto_id: c.subproduto_id, cor: c.cor })),
+        cores: [...oferta.cores, ...(outrasCores ?? [])].map((c) => ({ subproduto_id: c.subproduto_id, cor: c.cor })),
+        ...(corDoPedido(input) && oferta.cores.length === 1 ? { corPedida: oferta.cores[0].cor } : {}),
       }));
+      state.produtosMostrados = [...new Set([...(state.produtosMostrados ?? []), ...r.itens.map((i) => i.produto.id)])];
+      const cor = corDoPedido(input);
+      // Sem tipo_produto a busca pode ter deduzido o tipo pela consulta: o número seria do tipo, e o nome na frase, da consulta
+      const totalDoPedido = input.tipo_produto ? r.total : null;
       const informada = r.quantidadeInformada;
       guardarCotacoes(state, r.itens.flatMap((i) => i.cotacoes));
-      const cartoes = r.itens.map(({ produto: p, oferta, cotacoes }) =>
+      for (const { outrasCores, produto } of r.itens) for (const c of outrasCores ?? []) state.subprodutoParaProduto[c.subproduto_id] = produto.id;
+      const apresentacao: ApresentacaoDaBusca = {
+        rotulo: totalDoPedido !== null ? rotuloDaBusca(input, r.totalDoComplemento) : input.tipo_produto?.trim().toLowerCase(),
+        ...(cor ? { cor } : {}),
+        ...(informada ? { quantidade: input.quantidade } : {}),
+        ...(totalDoPedido !== null ? { total: totalDoPedido } : {}),
+        tem_mais: r.temMais,
+        repeticao: r.repeticao,
+        ...(corAusente ? { cor_ausente: corAusente } : {}),
+        ...linkDaCategoria(r.categoria),
+      };
+      const cartoes = r.itens.map(({ produto: p, oferta, cotacoes, fotoDaCor }) =>
         montarCartao({
           produto_id: p.id,
           nome: p.nome,
-          imagem_url: p.imagem_url,
+          imagem_url: fotoDaCor === undefined ? p.imagem_url : fotoDaCor,
+          ...(fotoDaCor === null && cor ? { cor_sem_foto: cor } : {}),
           quantidade: oferta.quantidade,
           no_minimo: !informada,
           cotadas: oferta.cores.slice(0, cotacoes.length).map((c, i) => ({ cor: c.cor, cotacao: cotacoes[i] })),
@@ -266,6 +333,7 @@ function formatar(r: Recomendacao, input: BuscarProdutosInput, state: Conversati
       return {
         resultado: "produtos_encontrados",
         total: r.itens.length,
+        ...(totalDoPedido !== null ? { total_no_catalogo: totalDoPedido } : {}),
         quantidade_considerada: r.quantidadeConsiderada,
         ...(input.ocasiao || r.ocasioes.length
           ? { ocasioes_consideradas: r.ocasioes.map(rotuloDaOcasiao) }
@@ -278,7 +346,8 @@ function formatar(r: Recomendacao, input: BuscarProdutosInput, state: Conversati
               aviso:
                 "O cliente não informou a quantidade. Os cartões já saíram com o preço do PEDIDO MÍNIMO de cada produto, que muda por faixa: não cite nem recalcule valor nenhum. Apresente as opções e pergunte quantas unidades ele quer; depois chame buscar_produtos de novo com a quantidade.",
             }),
-        produtos: r.itens.map(({ produto: p, oferta, ocasiaoConfere, cotacoes }) => {
+        ...(corAusente ? { aviso_cor: `Nenhum produto atende na cor "${cor}": estes são de outras cores.` } : {}),
+        produtos: r.itens.map(({ produto: p, oferta, ocasiaoConfere, cotacoes, outrasCores }) => {
           const exatos = cotacoes.filter((c): c is Cotacao => cotou(c) && c.centavos > 0).map((c) => c.centavos);
           const menor = exatos.length ? Math.min(...exatos) : null;
           // Cores cotadas com preços diferentes: o total é o da mais barata, e o modelo precisa dizer qual é.
@@ -302,12 +371,14 @@ function formatar(r: Recomendacao, input: BuscarProdutosInput, state: Conversati
                 }),
             // Produto sem variação de cor vem com color "" da API.
             cores_disponiveis: oferta.cores.map((c) => c.cor).filter(Boolean),
+            ...(outrasCores?.length ? { outras_cores: outrasCores.map((c) => c.cor).filter(Boolean) } : {}),
             // O id da cor vai junto: sem ele, o modelo mandava o id do produto ao preparar_orcamento.
             subprodutos: oferta.cores.map((c) => (c.cor ? { subproduto_id: c.subproduto_id, cor: c.cor } : { subproduto_id: c.subproduto_id })),
             ...(r.ocasioes.length ? { indicado_para_a_ocasiao: ocasiaoConfere } : {}),
           };
         }),
         cartoes,
+        apresentacao,
         instrucao_ao_agente: INSTRUCAO_CARTOES,
       };
     }
@@ -379,26 +450,36 @@ export async function buscarProdutosHandler(
   // devolveria vazio. A busca lexical, sem palavra de conteúdo, considera o catálogo todo.
   const ampla = semEstoqueRecente(state) !== undefined && !input.tipo_produto && soGenericas(input.consulta);
 
-  const recomendacao = await recomendar(
-    {
-      consulta: input.consulta,
-      tipoProduto: tipoComObjeto(input.tipo_produto, input.consulta),
-      quantidade: input.quantidade,
-      precoMaxUnitario: input.preco_max_unitario,
-      orcamentoTotal: input.orcamento_total,
-      ocasiao: input.ocasiao,
-    },
-    { indice: await getIndice(), tags: getTags(), client, semantica: ampla ? undefined : getSemantica() }
-  );
+  const cor = corDoPedido(input);
+  const pedido = {
+    consulta: input.consulta,
+    tipoProduto: tipoComObjeto(input.tipo_produto, input.consulta),
+    quantidade: input.quantidade,
+    precoMaxUnitario: input.preco_max_unitario,
+    orcamentoTotal: input.orcamento_total,
+    ocasiao: input.ocasiao,
+    ...(pedeMais(state, input) ? { jaVistos: state.produtosMostrados ?? [] } : {}),
+  };
+  const deps = { indice: await getIndice(), tags: getTags(), client, semantica: ampla ? undefined : getSemantica() };
+  let recomendacao = await recomendar({ ...pedido, cor }, deps);
+  // Sem nada na cor pedida, vão as outras cores, com o aviso no texto: a ausência não pode passar calada nem encerrar a conversa
+  let corAusente: ApresentacaoDaBusca["cor_ausente"];
+  if (cor && (recomendacao.tipo === "nenhum_na_cor" || (recomendacao.tipo === "nenhum" && recomendacao.motivo === "regras_nao_fecham"))) {
+    const outras = await recomendar(pedido, deps);
+    if (outras.tipo === "encontrados") {
+      corAusente = recomendacao.tipo === "nenhum_na_cor" ? "nao_existe" : "nao_atende";
+      recomendacao = outras;
+    }
+  }
   // Falha da API não diz nada do estoque: o que se sabia antes continua valendo
   if (recomendacao.tipo !== "falha_api" && recomendacao.tipo !== "indice_vazio") {
     const faltouEstoque = recomendacao.tipo === "nenhum" && recomendacao.motivo === "regras_nao_fecham" && soEstoque(recomendacao.eliminadosPor);
     state.buscaSemEstoque = faltouEstoque
-      ? { tipo: canonizarTipo(input.tipo_produto ?? ""), consulta: canonizarTipo(input.consulta), quantidade: input.quantidade, em: new Date().toISOString() }
+      ? { tipo: canonizarTipo(input.tipo_produto ?? ""), consulta: canonizarTipo(input.consulta), cor, quantidade: input.quantidade, em: new Date().toISOString() }
       : undefined;
   }
 
-  const saida = formatar(recomendacao, input, state);
+  const saida = formatar(recomendacao, input, state, corAusente);
   if (ignorada === undefined) return saida;
   return {
     ...(saida as object),
