@@ -14,6 +14,7 @@ export const NOMES_FERRAMENTAS = [
   "encaminhar_design",
   "ajustar_previa",
   "previa_outras_cores",
+  "previa_outro_produto",
   "registrar_contexto",
   "iniciar_novo_pedido",
   "transferir_humano",

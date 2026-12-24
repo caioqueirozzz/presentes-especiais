@@ -101,6 +101,8 @@ export interface ConversationState {
   nomesProdutos?: Record<string, string>;
   /** A última lista de buscar_produtos, na ordem mostrada: é a que "a primeira opção" aponta. */
   ultimasOpcoes?: Array<{ id: string; nome: string; cores?: CorDoProduto[] }>;
+  /** Tudo o que buscar_produtos já mostrou neste pedido: "não gostei, tem outras?" traz as seguintes, não as mesmas. */
+  produtosMostrados?: string[];
   /** Marca da última mensagem do cliente quando a lista foi mostrada: a escolha tem de vir depois dela. */
   ultimasOpcoesApos?: string;
   /** Última recusa por escolha_nao_informada: os itens e a mensagem do cliente daquele turno. */
@@ -111,7 +113,7 @@ export interface ConversationState {
    * A última busca, quando ela falhou só por estoque: repeti-la daria no mesmo, e "outras opções" vira busca ampla
    * (conversa de 04/12). Some na busca seguinte que não falhar assim e no pedido novo.
    */
-  buscaSemEstoque?: { tipo: string; consulta: string; quantidade?: number; em: string };
+  buscaSemEstoque?: { tipo: string; consulta: string; cor?: string; quantidade?: number; em: string };
   /** Os últimos de detalhar_produto, o mais recente primeiro: sem isto o subproduto_id da cor some no turno seguinte. */
   produtosDetalhados?: ProdutoDetalhado[];
   /**
@@ -154,6 +156,8 @@ export interface ConversationState {
   coresPedidasNaPrevia?: string[];
   /** Cores do produto fora do pedido que o cliente quis ver ("e em verde?"): só geram prévia. iniciar_novo_pedido zera. */
   coresExtrasNaPrevia?: Array<{ produtoId: string; cor: string }>;
+  /** Produtos fora do pedido em que o cliente quis ver a logo (previa_outro_produto): valem só até o fim do turno. */
+  produtosExtrasNaPrevia?: Array<{ id: string; nome: string; cor?: string }>;
   /** Último veredito do modelo sobre o sinal de arte: vale enquanto o ciclo e os candidatos forem os mesmos. */
   sinalDeArte?: { ciclo: number; candidatos: number; tem: boolean };
   /** Quando o pedido novo em andamento começou: o que veio antes dele é de pedidos anteriores. */

@@ -63,19 +63,22 @@ function produtosDoPedido(state: ConversationState): Array<{ id: string; nome: s
 }
 
 const mesmaCor = (a?: string, b?: string) => (a ?? "").trim().toLowerCase() === (b ?? "").trim().toLowerCase();
+const mesmoPar = (a: Produto, b: Produto) => a.id === b.id && mesmaCor(a.cor, b.cor);
 const comCor = (p: { id: string; nome: string }, cor?: string): Produto => (cor ? { id: p.id, nome: p.nome, cor } : { id: p.id, nome: p.nome });
 
-function jaPedida(state: ConversationState, arteRef: string, id: string, cor?: string): boolean {
+export function jaPedida(state: ConversationState, arteRef: string, id: string, cor?: string): boolean {
   return state.previas?.some((p) => p.arteRef === arteRef && p.produtoId === id && mesmaCor(p.cor, cor)) ?? false;
 }
 
 /** Uma prévia por produto, na 1ª cor citada; as outras cores do mesmo produto só quando o cliente pede (previa_outras_cores). */
 export function produtosParaPrevia(state: ConversationState): Produto[] {
   const pedidas = state.coresPedidasNaPrevia ?? [];
-  return produtosDoPedido(state).flatMap((g) => [
+  const doPedido = produtosDoPedido(state).flatMap((g) => [
     ...g.cores.filter((c, i) => i === 0 || pedidas.some((x) => mesmaCor(x, c))).map((c) => comCor(g, c)),
     ...extrasDe(state, g).map((c) => comCor(g, c)),
   ]);
+  const extras = (state.produtosExtrasNaPrevia ?? []).filter((e, i, todos) => ![...doPedido, ...todos.slice(0, i)].some((p) => mesmoPar(p, e)));
+  return [...doPedido, ...extras];
 }
 
 /** Cores fora do pedido que o cliente pediu para ver neste produto. */
@@ -117,14 +120,16 @@ function fraseDasPrevias(state: ConversationState, pedidas: Produto[]): string {
       const cores = ps.flatMap((p) => (p.cor ? [p.cor] : []));
       const faltam = pendentes.find((x) => x.id === ps[0].id)?.cores ?? [];
       const foraDoPedido = ps.some((p) => state.coresExtrasNaPrevia?.some((e) => e.produtoId === p.id && mesmaCor(e.cor, p.cor)));
-      const fim = `${foraDoPedido ? PEDIDO_IGUAL : ""}${oferta(faltam)}`;
+      const outroProduto = ps.some((p) => state.produtosExtrasNaPrevia?.some((e) => mesmoPar(e, p)));
+      const fim = `${outroProduto ? PEDIDO_IGUAL_PRODUTO : foraDoPedido ? PEDIDO_IGUAL : ""}${oferta(faltam)}`;
       if (cores.length > 1) return `Vou montar as prévias do produto ${nome} nas cores ${juntar(cores)} e te mando aqui em instantes.${fim}`;
       if (!fim) return FRASE_PREVIA(nome);
-      return `Vou montar uma prévia com a sua logo no produto ${nome} na cor ${cores[0]} e te mando aqui em instantes.${fim}`;
+      return `Vou montar uma prévia com a sua logo no produto ${nome}${cores[0] ? ` na cor ${cores[0]}` : ""} e te mando aqui em instantes.${fim}`;
     })
     .join(" ");
 }
 const PEDIDO_IGUAL = " É só uma prévia, o pedido continua igual: se quiser incluir ou trocar a cor, me avise.";
+const PEDIDO_IGUAL_PRODUTO = " É só uma prévia, o pedido continua igual: se quiser trocar ou incluir este produto, me avise.";
 const oferta = (faltam: string[]) => (faltam.length ? ` Se quiser ver nas outras cores (${juntar(faltam)}), é só pedir.` : "");
 
 /** A última arte registrada cujo arquivo chegou pelo WhatsApp em imagem (PDF não dispara). */
@@ -138,6 +143,15 @@ export function arteParaPrevia(state: ConversationState): { arteRef: string; arq
 
 /** Devolve a frase a acrescentar à resposta, ou null quando nenhuma prévia foi pedida. Nunca lança. */
 export async function pedirPreviaNoFimDoTurno(state: ConversationState, client: BrindeMeClient, logger: Logger): Promise<string | null> {
+  try {
+    return await pedirPrevias(state, client, logger);
+  } finally {
+    // Vale uma vez: logo reenviada depois refaz a prévia do pedido, não a de todo produto que ele quis comparar
+    state.produtosExtrasNaPrevia = undefined;
+  }
+}
+
+async function pedirPrevias(state: ConversationState, client: BrindeMeClient, logger: Logger): Promise<string | null> {
   if (state.canal !== "whatsapp" || state.modo !== "ia") return null;
   const arte = arteParaPrevia(state);
   if (!arte) return null;

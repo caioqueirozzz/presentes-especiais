@@ -33,8 +33,15 @@ const ajusteLigado = () => process.env.PREVIA_AJUSTE === "1";
 
 export const LEGENDA_PREVIA = (produtoNome: string, versao: number, cor?: string | null) => {
   const produto = cor ? `${produtoNome} na cor ${cor}` : produtoNome;
-  return `${versao > 1 ? `Nova prévia (versão ${versao}) da sua logo no produto ${produto}.` : `Prévia ilustrativa da sua logo no produto ${produto}.`} A arte final é conferida pela nossa equipe de design antes da produção. ${ajusteLigado() ? CONVITE_AJUSTE : CONVITE_DESIGN}`;
+  return `${versao > 1 ? `Nova prévia (versão ${versao})` : "Prévia"} da sua logo no produto ${produto}. A imagem é meramente ilustrativa: a arte final é conferida pela nossa equipe de design antes da produção e pode ter ajustes, inclusive na posição da personalização. ${ajusteLigado() ? CONVITE_AJUSTE : CONVITE_DESIGN}`;
 };
+const MAX_NOTA = 500;
+/** O que entra no histórico da Lia. Nome de produto comprido encurta a legenda, nunca o fecho: sem o "]" o marcador vira texto solto. */
+export function notaDaPrevia(pv: { produto_nome: string; produto_cor?: string | null; versao: number }, legenda: string): string {
+  const inicio = `[Prévia enviada ao cliente: ${pv.produto_nome.slice(0, 200)}${pv.produto_cor ? ` (${pv.produto_cor})` : ""}, versão ${pv.versao}. Legenda: "`;
+  const espaco = MAX_NOTA - inicio.length - 2;
+  return `${inicio}${legenda.length > espaco ? `${legenda.slice(0, Math.max(0, espaco - 1))}…` : legenda}"]`;
+}
 export const AVISO_FALHA_PREVIA = "Não consegui montar a prévia agora. Passei sua logo para a nossa equipe de design, que te manda por aqui.";
 const NOTA_FALHA = "[Não foi possível gerar a prévia; o caso foi para a equipe de design]";
 
@@ -245,7 +252,7 @@ export async function processarPrevia(p: { id: string; tentativa: number }, deps
       url: urlAbsoluta(await armazem().urlTemporaria(arquivo, URL_TEMPORARIA_S)),
       legenda,
       chave: `previa:${pv.id}`,
-      nota: `[Prévia enviada ao cliente: ${pv.produto_nome}${pv.produto_cor ? ` (${pv.produto_cor})` : ""}, versão ${pv.versao}. Legenda: "${legenda}"]`.slice(0, 500),
+      nota: notaDaPrevia(pv, legenda),
     }, PRAZO_PONTE_MS);
     if (r.ok) return log((await gravar(p, "status = 'ENVIADA', enviada_em = NOW()")) ? "enviada" : "descartado");
     if (r.status === 409 && r.error === "atendente") return log(await reter(p, pv));
