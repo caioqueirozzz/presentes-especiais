@@ -46,7 +46,11 @@ function itensDoPedido(state: ConversationState): Produto[] {
     return p ? [{ id: p.id, nome: p.nome, cor: cor?.cor }] : [];
   });
   if (escolhidos.length) return escolhidos;
-  return detalhados.length === 1 ? [{ id: detalhados[0].id, nome: detalhados[0].nome }] : [];
+  if (detalhados.length !== 1) return [];
+  const [d] = detalhados;
+  // Sem a cor, a prévia saía sobre a foto principal: ele pediu preto e recebeu vinho (teste real de 23/12)
+  const cor = d.corPedida ?? state.ultimasOpcoes?.find((o) => o.id === d.id)?.corPedida;
+  return [{ id: d.id, nome: d.nome, ...(cor ? { cor } : {}) }];
 }
 
 /** Por produto, na ordem em que o cliente citou: o nome e as cores distintas da ficha (ou do orçamento). */
@@ -136,7 +140,9 @@ const oferta = (faltam: string[]) => (faltam.length ? ` Se quiser ver nas outras
 export function arteParaPrevia(state: ConversationState): { arteRef: string; arquivo: ArquivoRecebido; posicao?: string } | null {
   for (const arte of [...state.artes].reverse()) {
     const arquivo = state.arquivosRecebidos?.find((a) => a.caminho === arte.arquivo);
-    if (arquivo && MIMES_PREVIA.has(arquivo.mime)) return { arteRef: arte.ref, arquivo, ...(arte.posicao ? { posicao: arte.posicao } : {}) };
+    // O modelo registra a mesma logo de novo com outra posição: a referência é a do 1º registro, senão as prévias dela somem
+    const arteRef = state.artes.find((a) => a.arquivo === arte.arquivo)!.ref;
+    if (arquivo && MIMES_PREVIA.has(arquivo.mime)) return { arteRef, arquivo, ...(arte.posicao ? { posicao: arte.posicao } : {}) };
   }
   return null;
 }

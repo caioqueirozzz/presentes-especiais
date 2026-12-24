@@ -41,9 +41,15 @@ export async function detalharProdutoHandler(
     // para resolver o item sem varrer o catálogo inteiro.
     for (const s of p.subproducts) state.subprodutoParaProduto[s.id] = p.id;
     discutirProduto(state, p.id, p.name);
-    lembrarDetalhado(state, { id: p.id, nome: p.name, cores: activeSubs.map((s) => ({ subproduto_id: s.id, cor: s.color })) });
-
     const atende = (s: (typeof activeSubs)[number]) => sobDemanda || (q ? s.stock >= q : s.stock > 0);
+    const daCor = input.cor ? acharCor(activeSubs, input.cor) : undefined;
+    lembrarDetalhado(state, {
+      id: p.id,
+      nome: p.name,
+      cores: activeSubs.map((s) => ({ subproduto_id: s.id, cor: s.color })),
+      ...(daCor && atende(daCor) ? { corPedida: daCor.color } : {}),
+    });
+
     const disponiveis = activeSubs.filter(atende);
     const precos = new Map<string, number>();
     let cotadas: Array<{ cor: string; cotacao: ResultadoCotacao }> = [];
@@ -66,7 +72,6 @@ export async function detalharProdutoHandler(
       atende_quantidade: q ? atende(s) : null,
     }));
 
-    const daCor = input.cor ? acharCor(activeSubs, input.cor) : undefined;
     // "Quero em azul" com Azul claro e Azul escuro: nenhuma é "a" cor, mas dizer que não tem azul seria falso
     const parecidas = input.cor && !daCor ? activeSubs.filter((s) => corCasa(input.cor!, s.color)) : [];
     const corInexistente = Boolean(input.cor) && !daCor && parecidas.length === 0;

@@ -89,7 +89,9 @@ describe("previa_outro_produto", () => {
     const s = await comPrevia();
     await previaOutroProdutoHandler({ produto_id: "gc-2" }, s, client);
     await fim(s);
-    s.artes.push({ ref: "arte-2", arquivo: LOGO.caminho });
+    const nova = { ...LOGO, nome: "nova.png", caminho: "data/artes/x/nova.png" };
+    s.arquivosRecebidos!.push(nova);
+    s.artes.push({ ref: "arte-2", arquivo: nova.caminho });
     await fim(s);
     expect(pedidos.map((p) => p.produto.id)).toEqual(["gc-1", "gc-2", "gc-1"]);
   });

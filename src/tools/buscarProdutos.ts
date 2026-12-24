@@ -299,6 +299,7 @@ function formatar(r: Recomendacao, input: BuscarProdutosInput, state: Conversati
         id: produto.id,
         nome: produto.nome,
         cores: [...oferta.cores, ...(outrasCores ?? [])].map((c) => ({ subproduto_id: c.subproduto_id, cor: c.cor })),
+        ...(corDoPedido(input) && oferta.cores.length === 1 ? { corPedida: oferta.cores[0].cor } : {}),
       }));
       state.produtosMostrados = [...new Set([...(state.produtosMostrados ?? []), ...r.itens.map((i) => i.produto.id)])];
       const cor = corDoPedido(input);

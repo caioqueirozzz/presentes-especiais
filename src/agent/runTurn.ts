@@ -90,6 +90,9 @@ const COBRANCA_DE_OPCOES =
 /** Ajuste de prévia prometido sem ferramenta (SP-25 de 03/12). Só cita ajustar_previa quando ela existe para o modelo. */
 const cobrancaDePrevia = (podeVerOutraCor: boolean) =>
   `[aviso do sistema, não do cliente] Sua resposta diz que ajustou ou que vai enviar a prévia, mas nenhuma ferramenta foi chamada: nenhuma prévia nova vai sair. Se o cliente pediu mudança na prévia, chame ${previaAjusteLigada() ? "ajustar_previa" : "encaminhar_design com motivo ajuste_de_arte"} agora${podeVerOutraCor ? " (previa_outras_cores, se ele quer ver o produto em outra cor)" : ""}; se quer ver a logo em outro produto, chame previa_outro_produto. Se não pediu, responda sem dizer que ajustou nem que vai enviar prévia.`;
+/** "Preciso encaminhar a prévia para a equipe de design" seguido de "Vou montar uma prévia": o cliente não sabe quem faz (23/12). */
+const PASSA_AO_DESIGN = /[^.!?\n]*\b(?:encaminh|envi|pass|solicit)\w*[^.!?\n]*\b(?:mockup|equipe de design|designers?)\b[^.!?\n]*[.!?]?/gi;
+const semPassarAoDesign = (texto: string) => texto.replace(PASSA_AO_DESIGN, "").replace(/\n{3,}/g, "\n\n").trim();
 const PREVIA_NAO_SAIU = "Não consegui montar essa prévia agora. Quer que eu passe o pedido para a nossa equipe de design?";
 const MENSAGEM_AJUSTE_AO_DESIGN = "Vou passar seu pedido de ajuste para a equipe de design, que vai te chamar por aqui.";
 
@@ -984,7 +987,7 @@ export async function runTurn(
         const frase = await pedirPreviaNoFimDoTurno(state, client, logger);
         opcoes.signal?.throwIfAborted();
         // Pedidas as outras cores, o modelo descrevia prévias que ainda não existiam (teste ao vivo de 03/12): vale só a frase
-        if (frase) text = outrasCoresNoTurno || outroProdutoNoTurno ? frase : [text, frase].filter(Boolean).join("\n\n");
+        if (frase) text = outrasCoresNoTurno || outroProdutoNoTurno ? frase : [semPassarAoDesign(text), frase].filter(Boolean).join("\n\n");
         // CRM fora, limite do dia ou produto sem foto: o texto do modelo já contava com a prévia
         else if (outroProdutoNoTurno) text = PREVIA_NAO_SAIU;
       }

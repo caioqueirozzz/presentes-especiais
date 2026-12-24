@@ -65,6 +65,8 @@ export interface ProdutoDetalhado {
   id: string;
   nome: string;
   cores: CorDoProduto[];
+  /** A cor em que o cliente quis este produto: é a da prévia enquanto não há estimativa. */
+  corPedida?: string;
 }
 
 export interface ConversationState {
@@ -100,7 +102,7 @@ export interface ConversationState {
   /** id → nome de tudo que entrou em produtosDiscutidos: a ficha do atendente mostra nome, não id. */
   nomesProdutos?: Record<string, string>;
   /** A última lista de buscar_produtos, na ordem mostrada: é a que "a primeira opção" aponta. */
-  ultimasOpcoes?: Array<{ id: string; nome: string; cores?: CorDoProduto[] }>;
+  ultimasOpcoes?: Array<{ id: string; nome: string; cores?: CorDoProduto[]; corPedida?: string }>;
   /** Tudo o que buscar_produtos já mostrou neste pedido: "não gostei, tem outras?" traz as seguintes, não as mesmas. */
   produtosMostrados?: string[];
   /** Marca da última mensagem do cliente quando a lista foi mostrada: a escolha tem de vir depois dela. */
@@ -253,7 +255,9 @@ const PRODUTOS_DETALHADOS_GUARDADOS = 3;
 
 /** O mais recente primeiro: é daqui que o subproduto_id da cor chega ao turno seguinte. */
 export function lembrarDetalhado(state: ConversationState, detalhado: ProdutoDetalhado): void {
-  state.produtosDetalhados = [detalhado, ...(state.produtosDetalhados ?? []).filter((d) => d.id !== detalhado.id)].slice(
+  // Detalhado de novo sem cor: vale a que ele já tinha dito
+  const corPedida = detalhado.corPedida ?? state.produtosDetalhados?.find((d) => d.id === detalhado.id)?.corPedida;
+  state.produtosDetalhados = [{ ...detalhado, ...(corPedida ? { corPedida } : {}) }, ...(state.produtosDetalhados ?? []).filter((d) => d.id !== detalhado.id)].slice(
     0,
     PRODUTOS_DETALHADOS_GUARDADOS
   );
