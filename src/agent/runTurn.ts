@@ -250,9 +250,11 @@ function loadSystemPrompt(state: ConversationState, pedidosDoCliente: PedidoDoCl
     memoria: state.memoria?.fatos ?? [],
     necessidade: state.necessidade,
     artes_registradas: state.artes.length,
-    produtos_discutidos: state.produtosDiscutidos,
+    produtos_discutidos: state.produtosDiscutidos.map((id) => ({ id, nome: state.nomesProdutos?.[id] })),
     ultimas_opcoes_apresentadas: state.ultimasOpcoes?.map((o, i) => ({ posicao: i + 1, ...o })),
     produtos_detalhados: state.produtosDetalhados,
+    // A busca seguinte apaga a lista: sem isto "o guarda-chuva mesmo" virou outro guarda-chuva (fumaça de 24/12)
+    previas_ja_pedidas: state.previas?.map((p) => ({ produto_id: p.produtoId, nome: p.produtoNome, cor: p.cor, subproduto_id: p.subprodutoId })),
     // Resultados de ferramenta não passam para o turno seguinte: sem isto a confirmação não acha a estimativa.
     estimativa_aguardando_confirmacao: state.fichaPedido?.resumo,
     // Memória: o cliente que volta depois do orçamento não é tratado como conversa nova.
@@ -357,6 +359,22 @@ function itemDePedidoAnterior(state: ConversationState, itens: { subproduto_id: 
     [...(state.ultimasOpcoes ?? []), ...(state.produtosDetalhados ?? [])].flatMap((p) => [p.id, ...(p.cores ?? []).map((c) => c.subproduto_id)])
   );
   return itens.some((i) => deAntes.has(i.subproduto_id) && !mostrados.has(i.subproduto_id) && !mostrados.has(state.subprodutoParaProduto[i.subproduto_id]));
+}
+
+/**
+ * O cliente viu a logo em alguns produtos, e o item é outro, que não está na lista atual nem foi detalhado antes deste
+ * turno: o modelo tirou o código de uma lista antiga (fumaça de 24/12).
+ */
+function itemForaDasPrevias(state: ConversationState, itens: { subproduto_id: string }[], detalhadosAntes: string[]): boolean {
+  if (!state.previas?.length) return false;
+  const produtoDe = (id: string) => state.subprodutoParaProduto[id] ?? id;
+  const conhecidos = new Set([
+    ...detalhadosAntes,
+    ...state.previas.map((p) => p.produtoId),
+    ...(state.ultimasOpcoes ?? []).map((o) => o.id),
+    ...(state.fichaPedido?.resumo.itens ?? []).map((i) => produtoDe(i.subproduto_id)),
+  ]);
+  return itens.some((i) => !conhecidos.has(produtoDe(i.subproduto_id)));
 }
 
 /** PF/PJ tem de ter sinal numa mensagem do cliente (ou já estar guardado): o modelo registrava o tipo sem ele dizer (02/12). */
@@ -473,6 +491,8 @@ export async function runTurn(
   // Itens da estimativa já feita neste turno: outra estimativa no mesmo turno é escolha que só o cliente faz (SP-21 de 02/12)
   let itensEstimados: string | undefined;
   let escolhaRecusadaNoTurno = false;
+  const detalhadosAntes = (state.produtosDetalhados ?? []).map((d) => d.id);
+  let avisouForaDasPrevias = false;
   let estimativaNoTurno = false;
   let ajusteEncaminhado: string | undefined;
   let outrasCoresNoTurno = false;
@@ -625,6 +645,19 @@ export async function runTurn(
               "Esse produto é de um pedido anterior e não foi mostrado neste pedido. Se o cliente pediu igual a um pedido anterior, chame detalhar_produto com o produto_id dele antes de estimar. Se não, busque o que ele pediu e deixe que ele escolha; se a busca falhar, siga as regras de falha.",
           };
           error = "produto_de_pedido_anterior";
+        } else if (
+          toolName === "preparar_orcamento" &&
+          !avisouForaDasPrevias &&
+          itemForaDasPrevias(state, (entrada.data as { itens: { subproduto_id: string }[] }).itens, detalhadosAntes)
+        ) {
+          avisouForaDasPrevias = true;
+          output = {
+            erro: "produto_diferente_da_previa",
+            previas_ja_pedidas: state.previas?.map((p) => ({ nome: p.produtoNome, cor: p.cor, subproduto_id: p.subprodutoId, produto_id: p.produtoId })),
+            instrucao_ao_agente:
+              "O cliente viu a prévia de outros produtos, não deste. Se ele fala de um de previas_ja_pedidas, chame preparar_orcamento com o subproduto_id dele (sem subproduto_id, chame detalhar_produto antes). Se ele quer mesmo este, chame preparar_orcamento de novo igual. Na dúvida, pergunte qual dos dois.",
+          };
+          error = "produto_diferente_da_previa";
         } else if (toolName === "preparar_orcamento" && !nomeDoCliente(state, (entrada.data as { nome: string }).nome)) {
           output = {
             erro: "nome_nao_informado",

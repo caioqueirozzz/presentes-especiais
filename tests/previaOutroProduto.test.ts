@@ -122,3 +122,45 @@ describe("no turno", () => {
     expect(llm.ferramentas[0]).not.toContain("previa_outro_produto");
   });
 });
+
+/** Fumaça de 24/12: visto o guarda-chuva e depois a garrafa, "vou ficar com o guarda-chuva mesmo" estimou outro guarda-chuva. */
+describe("o produto da prévia continua conhecido depois de outra busca", () => {
+  async function vistoEDepoisGarrafa(): Promise<ConversationState> {
+    const s = createInitialState("5583999990000");
+    s.canal = "whatsapp";
+    s.cliente = { ...s.cliente, nome: "Ana", tipo: "PF" };
+    s.arquivosRecebidos = [LOGO];
+    s.artes = [{ ref: "arte-1", arquivo: LOGO.caminho }];
+    s.produtosMostrados = ["gc-1", "gc-2"];
+    s.produtosDiscutidos = ["gc-1", "gc-2"];
+    s.nomesProdutos = { "gc-1": "Guarda-chuva 1", "gc-2": "Guarda-chuva 2" };
+    await previaOutroProdutoHandler({ produto_id: "gc-2", cor: "Preto" }, s, client);
+    await fim(s);
+    s.ultimasOpcoes = [{ id: "garrafa", nome: "Garrafa", cores: [{ subproduto_id: "gi", cor: "Inox" }] }];
+    return s;
+  }
+  const estimar = (id: string) => toolUse("preparar_orcamento", { tipo: "PF", nome: "Ana", itens: [{ subproduto_id: id, cor: "Preto", quantidade: 50 }] });
+  const detalhar = (id: string) => toolUse("detalhar_produto", { produto_id: id, quantidade: 50, cor: "Preto" });
+  const fechar = (s: ConversationState, llm: ScriptedLLM) => runTurn("vou ficar com o guarda-chuva mesmo, os 50", s, llm, client, new Logger(s.conversaId));
+
+  it("a cor da prévia pode ir direto ao orçamento, e o modelo lê nome e código dela", async () => {
+    const s = await vistoEDepoisGarrafa();
+    const llm = new ScriptedLLM([estimar("2p"), endTurn("Segue a estimativa.")]);
+    await fechar(s, llm);
+    expect(s.fichaPedido?.resumo.itens.map((i) => i.nome_produto)).toEqual(["Guarda-chuva 2"]);
+    expect(llm.sistemas[0]).toMatch(/"previas_ja_pedidas": \[\s*\{\s*"produto_id": "gc-2",\s*"nome": "Guarda-chuva 2",\s*"cor": "Preto",\s*"subproduto_id": "2p"/);
+    expect(llm.sistemas[0]).toMatch(/"id": "gc-1",\s*"nome": "Guarda-chuva 1"/);
+  });
+
+  it("estimar um que não é o da prévia é barrado uma vez, com os da prévia na mão", async () => {
+    const s = await vistoEDepoisGarrafa();
+    await fechar(s, new ScriptedLLM([detalhar("gc-1"), estimar("1p"), estimar("2p"), endTurn("Segue a estimativa.")]));
+    expect(s.fichaPedido?.resumo.itens.map((i) => i.nome_produto)).toEqual(["Guarda-chuva 2"]);
+  });
+
+  it("se é mesmo o outro que ele quer, a segunda chamada passa", async () => {
+    const s = await vistoEDepoisGarrafa();
+    await fechar(s, new ScriptedLLM([detalhar("gc-1"), estimar("1p"), estimar("1p"), endTurn("Segue a estimativa.")]));
+    expect(s.fichaPedido?.resumo.itens.map((i) => i.nome_produto)).toEqual(["Guarda-chuva 1"]);
+  });
+});

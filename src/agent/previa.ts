@@ -183,11 +183,14 @@ async function pedirPrevias(state: ConversationState, client: BrindeMeClient, lo
         produto: { ...produto, imagemUrl },
         ...(arte.posicao ? { posicao: arte.posicao } : {}),
       });
+      const sub = produto.cor ? p.subproducts.find((s) => s.status && mesmaCor(s.color, produto.cor)) : undefined;
+      if (sub) state.subprodutoParaProduto[sub.id] = produto.id;
       (state.previas ??= []).push({
         arteRef: arte.arteRef,
         produtoId: produto.id,
         produtoNome: produto.nome,
         ...(produto.cor ? { cor: produto.cor } : {}),
+        ...(sub ? { subprodutoId: sub.id } : {}),
         pedidas: r.versao,
         ultimaId: r.previaId,
       });

@@ -148,6 +148,8 @@ export interface ConversationState {
     produtoId: string;
     produtoNome: string;
     cor?: string;
+    /** Da cor da prévia: o orçamento usa este código mesmo depois de o cliente ver outros produtos. */
+    subprodutoId?: string;
     /** Quantas prévias o CRM aceitou para o par: 1 é a original; o limite é 3. */
     pedidas: number;
     /** Id da última prévia no CRM: o ajuste parte dela. */
