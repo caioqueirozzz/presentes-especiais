@@ -102,3 +102,33 @@ describe("prévia antes da estimativa", () => {
     expect(prometePrevia("Vou verificar o prazo para você.", "e a prévia?", false)).toBe(false);
   });
 });
+
+/** Fumaça de 24/12: "e tem em dourado?" respondia que não e mandava mais uma prévia, que ninguém pediu. */
+describe("perguntar de uma cor que não existe não gera prévia", () => {
+  const LOGO = { nome: ARQ, caminho: `data/artes/x/${ARQ}`, mime: "image/jpeg", bytes: 2048 };
+  const comLogo = () => Object.assign(conversa(), { arquivosRecebidos: [LOGO], artes: [{ ref: "arte-1", arquivo: LOGO.caminho }] });
+  const dourado = () => new ScriptedLLM([toolUse("detalhar_produto", { produto_id: "porta", quantidade: 50, cor: "Dourado" }), endTurn("Esse não tem em dourado.")]);
+
+  it("com a prévia em preto já enviada", async () => {
+    const s = comLogo();
+    s.previas = [{ arteRef: "arte-1", produtoId: "porta", produtoNome: "Porta-Garrafas", cor: "Preto", pedidas: 1, ultimaId: "pv-0" }];
+    const r = await turno(s, "e tem em dourado?", dourado());
+    expect(pedidos).toHaveLength(0);
+    expect(r.response).not.toMatch(/Vou montar/);
+  });
+
+  it("sem prévia nenhuma ainda; dita uma cor que existe, ela sai", async () => {
+    const s = comLogo();
+    await turno(s, "e tem em dourado?", dourado());
+    expect(pedidos).toHaveLength(0);
+    await turno(s, "então em preto", new ScriptedLLM([toolUse("detalhar_produto", { produto_id: "porta", quantidade: 50, cor: "Preto" }), endTurn("Temos.")]));
+    expect(cores()).toEqual(["Preto"]);
+  });
+
+  it("detalhar de novo sem cor não repete a prévia que saiu em preto", async () => {
+    const s = comLogo();
+    s.previas = [{ arteRef: "arte-1", produtoId: "porta", produtoNome: "Porta-Garrafas", cor: "Preto", pedidas: 1, ultimaId: "pv-0" }];
+    await turno(s, "me fala mais dele", new ScriptedLLM([toolUse("detalhar_produto", { produto_id: "porta", quantidade: 50 }), endTurn("Claro.")]));
+    expect(pedidos).toHaveLength(0);
+  });
+});

@@ -70,15 +70,17 @@ const mesmaCor = (a?: string, b?: string) => (a ?? "").trim().toLowerCase() === 
 const mesmoPar = (a: Produto, b: Produto) => a.id === b.id && mesmaCor(a.cor, b.cor);
 const comCor = (p: { id: string; nome: string }, cor?: string): Produto => (cor ? { id: p.id, nome: p.nome, cor } : { id: p.id, nome: p.nome });
 
+/** Sem cor, vale a prévia do produto em qualquer cor: a mesma peça saía de novo, sem ninguém pedir (fumaça de 24/12). */
 export function jaPedida(state: ConversationState, arteRef: string, id: string, cor?: string): boolean {
-  return state.previas?.some((p) => p.arteRef === arteRef && p.produtoId === id && mesmaCor(p.cor, cor)) ?? false;
+  return state.previas?.some((p) => p.arteRef === arteRef && p.produtoId === id && (!cor || mesmaCor(p.cor, cor))) ?? false;
 }
 
 /** Uma prévia por produto, na 1ª cor citada; as outras cores do mesmo produto só quando o cliente pede (previa_outras_cores). */
 export function produtosParaPrevia(state: ConversationState): Produto[] {
   const pedidas = state.coresPedidasNaPrevia ?? [];
+  const semCorValida = (id: string) => state.produtosDetalhados?.some((d) => d.id === id && d.corRecusada) ?? false;
   const doPedido = produtosDoPedido(state).flatMap((g) => [
-    ...g.cores.filter((c, i) => i === 0 || pedidas.some((x) => mesmaCor(x, c))).map((c) => comCor(g, c)),
+    ...g.cores.filter((c) => c || !semCorValida(g.id)).filter((c, i) => i === 0 || pedidas.some((x) => mesmaCor(x, c))).map((c) => comCor(g, c)),
     ...extrasDe(state, g).map((c) => comCor(g, c)),
   ]);
   const extras = (state.produtosExtrasNaPrevia ?? []).filter((e, i, todos) => ![...doPedido, ...todos.slice(0, i)].some((p) => mesmoPar(p, e)));

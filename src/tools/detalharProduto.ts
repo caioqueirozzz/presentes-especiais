@@ -47,7 +47,7 @@ export async function detalharProdutoHandler(
       id: p.id,
       nome: p.name,
       cores: activeSubs.map((s) => ({ subproduto_id: s.id, cor: s.color })),
-      ...(daCor && atende(daCor) ? { corPedida: daCor.color } : {}),
+      ...(daCor && atende(daCor) ? { corPedida: daCor.color } : input.cor && activeSubs.some((s) => s.color.trim()) ? { corRecusada: true } : {}),
     });
 
     const disponiveis = activeSubs.filter(atende);

@@ -67,6 +67,8 @@ export interface ProdutoDetalhado {
   cores: CorDoProduto[];
   /** A cor em que o cliente quis este produto: é a da prévia enquanto não há estimativa. */
   corPedida?: string;
+  /** Pediu uma cor que este produto não tem (ou sem estoque): não há prévia a montar até ele dizer outra. */
+  corRecusada?: boolean;
 }
 
 export interface ConversationState {

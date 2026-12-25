@@ -25,7 +25,7 @@ import { scoreDoLead } from "../integrations/crm/lead.js";
 import { PEDIU_A_ARTE, PERGUNTA_DE_DESIGN, perguntasDeDesignLiberadas, temSinalDeArte } from "./perguntasDeDesign.js";
 import { arquivosDaUltimaMensagem, enviarLogosAoDesign } from "../tools/registrarArte.js";
 import { encaminharDesignHandler } from "../tools/encaminharDesign.js";
-import { arteParaPrevia, MARCADOR_PREVIA, MARCADOR_PREVIA_FALHOU, pedirPreviaNoFimDoTurno, produtosComPrevia, produtosParaPrevia } from "./previa.js";
+import { arteParaPrevia, jaPedida, MARCADOR_PREVIA, MARCADOR_PREVIA_FALHOU, pedirPreviaNoFimDoTurno, produtosComPrevia, produtosParaPrevia } from "./previa.js";
 import { prometeBuscar, prometePrevia } from "./promessas.js";
 import { previaAjusteLigada } from "../tools/ajustarPrevia.js";
 import { podeVerOutroProduto } from "../tools/previaOutroProduto.js";
@@ -102,9 +102,7 @@ const MENSAGEM_AJUSTE_AO_DESIGN = "Vou passar seu pedido de ajuste para a equipe
  */
 function previaEmProducao(state: ConversationState): boolean {
   const arte = arteParaPrevia(state);
-  const cor = (c?: string) => (c ?? "").trim().toLowerCase();
-  const jaPedida = (id: string, c?: string) => state.previas?.some((p) => p.arteRef === arte?.arteRef && p.produtoId === id && cor(p.cor) === cor(c));
-  if (arte && produtosParaPrevia(state).some((p) => !jaPedida(p.id, p.cor))) return true;
+  if (arte && produtosParaPrevia(state).some((p) => !jaPedida(state, arte.arteRef, p.id, p.cor))) return true;
   const pedidas = (state.previas ?? []).reduce((n, p) => n + p.pedidas, 0);
   const concluidas = mensagensDoPedido(state).filter(
     (m) => m.role === "assistant" && (m.content.startsWith(MARCADOR_PREVIA) || m.content.startsWith(MARCADOR_PREVIA_FALHOU))
