@@ -4,7 +4,7 @@ import { extname } from "path";
 import type { ArquivoRecebido, ConversationState } from "../agent/state.js";
 import type { BrindeMeClient } from "../integrations/brindeme/client.js";
 import { normalizarTexto } from "../agent/intencao.js";
-import { pedidoRef } from "../agent/previa.js";
+import { arteParaPrevia, pedidoRef, produtosParaPrevia } from "../agent/previa.js";
 import { encaminharParaDesign } from "../integrations/crm/design.js";
 
 const REFERENCIA = [
@@ -89,6 +89,8 @@ export async function registrarArteHandler(
       state.artes.push({ ref, arquivo: recebido.caminho, posicao: input.posicao, cores: input.cores });
       if (recebido.mime.startsWith("image/")) (state.logosParaDesign ??= []).push(recebido.caminho);
     }
+    // Sem produto definido a prévia não sai, e o cliente que disse "gostei do segundo" ficava esperando (fumaça de 24/12)
+    const faltaProduto = Boolean(state.ultimasOpcoes?.length) && !state.previas?.length && arteParaPrevia(state) !== null && !produtosParaPrevia(state).length;
     return {
       status: "arte_registrada",
       arte_ref: ref,
@@ -97,6 +99,12 @@ export async function registrarArteHandler(
       posicao: input.posicao ?? "não especificada",
       cores: input.cores ?? "não especificadas",
       mensagem: "Arte registrada! Vou incluir essa arte no orçamento para a equipe.",
+      ...(faltaProduto
+        ? {
+            instrucao:
+              "A prévia só sai com o produto definido. Se o cliente já escolheu uma das opções mostradas ('gostei do segundo'), chame detalhar_produto agora com o id dela em ultimas_opcoes_apresentadas, a quantidade e a cor que ele pediu: a prévia sai sozinha. Se ainda não escolheu, diga que recebeu a logo e pergunte em qual das opções ele quer vê-la.",
+          }
+        : {}),
     };
   }
 
