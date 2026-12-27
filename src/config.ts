@@ -30,10 +30,12 @@ export const config = {
   llmApi: process.env.LLM_API ?? "chat",
   /** service_tier da OpenAI (flex = metade do preço, sem garantia de capacidade); vazio = não vai no body. */
   llmServiceTier: process.env.LLM_SERVICE_TIER ?? "",
-  /** Modelo do rotulador de tipo do catálogo e do classificador de arte; vazio = gpt-4o-mini. */
+  /** Modelo do rotulador de tipo do catálogo e do classificador de arte; vazio = gpt-5.6-luna. */
   llmModelRotulo: process.env.LLM_MODEL_ROTULO ?? "",
   assistantName: process.env.ASSISTANT_NAME ?? "Lia",
   storeName: process.env.STORE_NAME ?? "Presentes Especiais",
+  /** Site da loja: os links de categoria que a Lia manda partem daqui. */
+  siteUrl: (process.env.SITE_URL || "https://presentesespeciais.com.br").replace(/\/+$/, ""),
 
   brindeMe: {
     /** "mock" usa os JSONs de mocks/; "http" bate na API real. Sem padrão: em produção o agente não sobe sem dizer qual. */

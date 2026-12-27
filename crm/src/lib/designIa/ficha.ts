@@ -68,7 +68,7 @@ const ESQUEMA_JSON = {
   },
 };
 
-export const modeloIa = () => process.env.IA_MODEL || process.env.LLM_MODEL || "gpt-4o-mini";
+export const modeloIa = () => process.env.IA_MODEL || process.env.LLM_MODEL || "gpt-5.6-luna";
 
 export async function gerarFicha(p: { imagens: Buffer[]; conversa: string; fetchFn?: typeof fetch }): Promise<{
   ficha: FichaIa;

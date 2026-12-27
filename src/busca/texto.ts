@@ -87,3 +87,14 @@ export function removerHtml(texto: string): string {
     .replace(/\s+/g, " ")
     .trim();
 }
+
+/** Palavras para comparar o modelo pedido com o catálogo, sem plural nem gênero: "canecas vermelhas" casa com a cor Vermelho. */
+export const palavrasDoModelo = (texto: string): string[] =>
+  tokenizar(texto).map((p) =>
+    p.length > 3
+      ? p
+          .replace(/([uo])is$/, "$1l") // azuis → azul
+          .replace(/(?:is|il|el)$/, "l") // infantis e infantil; portáteis e portátil
+          .replace(/[ao]$/, "")
+      : p
+  );

@@ -728,6 +728,14 @@ const EVENT_TEXT: Record<string, (e: LeadEvent) => string> = {
   ATENDIMENTO: (e) => (e.data.modo === "ia" ? `Conversa devolvida para a Lia${e.data.nota ? ` · nota: ${e.data.nota}` : ""}` : "Equipe assumiu a conversa (a Lia pausou)"),
   PROXIMO_PASSO: (e) => (e.data.acao ? `Próximo passo: ${e.data.acao}${e.data.em ? ` (${formatDateTime(e.data.em as string)})` : ""}` : "Próximo passo removido"),
   URGENCIA: (e) => (e.data.resolvida ? `Urgência resolvida${e.data.motivo ? ` · ${e.data.motivo}` : ""}` : `Marcado como urgente · ${e.data.motivo ?? ""}`),
+  RETOMADA: (e) =>
+    e.data.resultado === "enviada"
+      ? "A Lia retomou a conversa: 24 h sem resposta do cliente"
+      : e.data.resultado === "atendente"
+        ? "Retomada da Lia não enviada: havia atendente na conversa"
+        : e.data.resultado === "falhou"
+          ? "Retomada da Lia não confirmada pelo WhatsApp"
+          : "Retomada da Lia em envio",
   NOVO_PEDIDO: (e) => `Cliente voltou para um novo pedido (ciclo ${e.data.ciclo}): lead de volta à prospecção`,
 };
 
@@ -740,6 +748,7 @@ const EVENT_ICONS: Record<string, string> = {
   PROXIMO_PASSO: "event",
   ATENDIMENTO: "support_agent",
   URGENCIA: "priority_high",
+  RETOMADA: "schedule_send",
   NOVO_PEDIDO: "replay",
 };
 

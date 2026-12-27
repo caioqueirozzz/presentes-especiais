@@ -43,7 +43,7 @@ export const MENSAGEM_ORCAMENTO_PARA_EMITIR =
   "Perfeito! Passei sua estimativa para a nossa equipe, que vai emitir o orçamento e falar com você por aqui.";
 
 /** Prévia pedida neste pedido: o cliente "aprovava" a prévia como arte final e a observação dizia "arte aprovada" (SP-26 de 03/12). */
-export const PREVIA_ILUSTRATIVA_CLIENTE = "A prévia que você viu é ilustrativa: a arte final passa pela nossa equipe de design antes da produção.";
+export const PREVIA_ILUSTRATIVA_CLIENTE = "A prévia que você viu é meramente ilustrativa: a arte final passa pela nossa equipe de design antes da produção e pode ter ajustes, inclusive na posição da personalização.";
 export const PREVIA_ILUSTRATIVA_ATENDENTE = "Prévia enviada ao cliente é ilustrativa: a arte final ainda passa pelo design.";
 
 /** O cliente só viu a prévia: "arte aprovada" na observação faria a equipe tratá-la como arte final. */

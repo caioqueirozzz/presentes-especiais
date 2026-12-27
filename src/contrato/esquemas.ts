@@ -55,7 +55,7 @@ export const eventoSchema = z.discriminatedUnion("tipo", [
     telefone,
     nota: z.string().max(500).optional(),
   }),
-  /** A prévia da logo saiu pela ponte (worker do CRM): a Lia precisa saber para entender o "deixa maior" depois. */
+  /** O worker do CRM mandou algo pela ponte em nome da Lia (prévia da logo ou retomada de lead parado): ela precisa saber para entender a resposta. */
   z.object({
     tipo: z.literal("previa_enviada"),
     telefone,

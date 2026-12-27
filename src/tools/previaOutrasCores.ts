@@ -45,8 +45,12 @@ export async function previaOutrasCoresHandler(input: PreviaOutrasCoresInput, st
   const jaVistas = comPrevia.flatMap((p) => p.vistas).map(chave);
   const mensagem = chave([...state.historico].reverse().find((m) => m.role === "user")?.content.replace(/[^\p{L}\s]/gu, " ") ?? "");
   const naMensagem = (cor: string) => ` ${mensagem} `.includes(` ${chave(cor)} `);
-  const citadas = fora.filter((c) => naMensagem(c) && !jaVistas.includes(chave(c)));
   const ultima = semAcento([...state.historico].reverse().find((m) => m.role === "user")?.content ?? "");
+  const daLia = chave([...state.historico].reverse().find((m) => m.role === "assistant")?.content.replace(/[^\p{L}\s]/gu, " ") ?? "");
+  // "A primeira que você falou", "pode ser": uma cor só, que a Lia acabou de citar. Em "outra cor" a escolha seria do modelo, não dele
+  const apontada =
+    fora.length === 1 && ` ${daLia} `.includes(` ${chave(fora[0])} `) && !COR_COMUM.test(ultima) && !/\boutr[ao]s?\b/.test(ultima);
+  const citadas = fora.filter((c) => (apontada || naMensagem(c)) && !jaVistas.includes(chave(c)));
   const citouOutraCor = citadas.length > 0 || (ultima.match(new RegExp(COR_COMUM, "g")) ?? []).some((c) => !jaVistas.includes(chave(c)));
 
   // Só consulta o catálogo quando o pedido não resolve sozinho

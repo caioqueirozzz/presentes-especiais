@@ -109,7 +109,7 @@ async function turnoPelaApi(
 }
 
 const NOTA_PREVIA_EVAL =
-  '[Prévia enviada ao cliente: Caneca de Porcelana Personalizada, versão 1. Legenda: "Prévia ilustrativa da sua logo no produto Caneca de Porcelana Personalizada. A arte final é conferida pela nossa equipe de design antes da produção. Quer mudar alguma coisa? É só me dizer."]';
+  '[Prévia enviada ao cliente: Caneca de Porcelana Personalizada, versão 1. Legenda: "Prévia da sua logo no produto Caneca de Porcelana Personalizada. A imagem é meramente ilustrativa: a arte final é conferida pela nossa equipe de design antes da produção e pode ter ajustes, inclusive na posição da personalização. Quer mudar alguma coisa? É só me dizer."]';
 
 /** "{{em_30_dias}}" vira o dia/mês daqui a 30 dias: com data fixa, o cenário vence com o calendário (o 47, em 15/12). */
 function comDatas(texto: string): string {

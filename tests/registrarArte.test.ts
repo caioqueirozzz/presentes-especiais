@@ -88,3 +88,33 @@ describe("registrarArte", () => {
     });
   });
 });
+
+/** Fumaça de 24/12: "gostei do segundo, vou mandar a logo pra ver a prévia"; a logo chegou e nada saiu. */
+describe("logo recebida sem produto definido", () => {
+  const LOGO = { nome: "logo.png", caminho: "data/artes/x/logo.png", mime: "image/png", bytes: 2048 };
+  const comOpcoes = () =>
+    Object.assign(createInitialState("5583999990000"), {
+      canal: "whatsapp" as const,
+      arquivosRecebidos: [LOGO],
+      ultimasOpcoes: [{ id: "a", nome: "A" }, { id: "b", nome: "B" }],
+    });
+  const registrar = (s: ReturnType<typeof comOpcoes>) => registrarArteHandler({ descricao_arquivo: "logo.png" }, s, {} as never) as Promise<{ status?: string; instrucao?: string }>;
+
+  it("manda detalhar o que ele escolheu, ou perguntar", async () => {
+    const r = await registrar(comOpcoes());
+    expect(r.status).toBe("arte_registrada");
+    expect(r.instrucao).toMatch(/detalhar_produto/);
+  });
+
+  it("com o produto já definido, a prévia sai sozinha: sem instrução", async () => {
+    const s = comOpcoes();
+    s.produtosDetalhados = [{ id: "b", nome: "B", cores: [] }];
+    expect((await registrar(s)).instrucao).toBeUndefined();
+  });
+
+  it("sem opções na tela, segue como antes", async () => {
+    const s = comOpcoes();
+    s.ultimasOpcoes = [];
+    expect((await registrar(s)).instrucao).toBeUndefined();
+  });
+});

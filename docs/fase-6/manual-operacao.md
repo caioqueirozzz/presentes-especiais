@@ -53,7 +53,7 @@ O `gpt-4o-mini` sai da API da OpenAI em 14/01/2027. A troca é feita por quem op
 | `.env` (agente) | `LLM_MODEL` | O turno da Lia |
 | `.env` (agente) | `LLM_REASONING` | Vazio na família gpt-4. Nos modelos de raciocínio, `none`: na Chat Completions (`LLM_API=chat`), os modelos novos só aceitam ferramentas com `none` |
 | `.env` (agente) | `LLM_SERVICE_TIER` | Vazio = tier padrão do projeto. `flex` custa metade, mas pode demorar ou faltar capacidade (429) |
-| `.env` (agente) | `LLM_MODEL_ROTULO` | Rotulador de tipo do catálogo e classificador de arte. Vazio = `gpt-4o-mini`. Trocar muda a busca dos produtos novos: compare antes |
+| `.env` (agente) | `LLM_MODEL_ROTULO` | Rotulador de tipo do catálogo e classificador de arte. Vazio = `gpt-5.6-luna` (o catálogo até 27/12/2026 foi rotulado com o `gpt-4o-mini`). Trocar muda a busca dos produtos novos: compare antes |
 | `crm/.env` | `IA_MODEL` (ou `LLM_MODEL`) | A ficha do módulo de design (lê imagem) e a PresentesIA |
 
 Depois de trocar: `npm run verificar:env -- --producao`, reiniciar os processos e acompanhar o custo e a latência pelo `relatorio:piloto` com `--precos` (§8).

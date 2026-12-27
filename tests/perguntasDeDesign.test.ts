@@ -207,10 +207,11 @@ describe("classificarComModelo", () => {
     await expect(classificarComModelo(cliente("não é json"), ["x"])).rejects.toThrow();
   });
 
-  it("temperatura 0: o mesmo texto dá o mesmo veredito", async () => {
+  it("modelo padrão: sem raciocínio e sem temperature, que ele recusa", async () => {
     const c = cliente('{"tem_arte": true}');
     await classificarComModelo(c, ["com a logo"]);
-    expect(c.chat.completions.create.mock.calls[0][0]).toMatchObject({ temperature: 0 });
+    expect(c.chat.completions.create.mock.calls[0][0]).toMatchObject({ reasoning_effort: "none" });
+    expect(c.chat.completions.create.mock.calls[0][0]).not.toHaveProperty("temperature");
   });
 
   it("as mensagens vão numeradas para o modelo", async () => {

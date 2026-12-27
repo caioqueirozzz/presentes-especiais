@@ -1,5 +1,6 @@
 import { readFileSync } from "fs";
-import { semRepetirCartoes, temProdutoRedigitado, textoDosCartoes, type Cartao } from "../tools/cartao.js";
+import { CATEGORIAS_PRINCIPAIS } from "../catalogo/site.js";
+import { semRepetirCartoes, temProdutoRedigitado, textoDosCartoes, type ApresentacaoDaBusca, type Cartao } from "../tools/cartao.js";
 import { join, dirname } from "path";
 import { fileURLToPath } from "url";
 import type { LLMProvider, LLMMessage, LLMResponse } from "../llm/types.js";
@@ -24,9 +25,10 @@ import { scoreDoLead } from "../integrations/crm/lead.js";
 import { PEDIU_A_ARTE, PERGUNTA_DE_DESIGN, perguntasDeDesignLiberadas, temSinalDeArte } from "./perguntasDeDesign.js";
 import { arquivosDaUltimaMensagem, enviarLogosAoDesign } from "../tools/registrarArte.js";
 import { encaminharDesignHandler } from "../tools/encaminharDesign.js";
-import { arteParaPrevia, MARCADOR_PREVIA, MARCADOR_PREVIA_FALHOU, pedirPreviaNoFimDoTurno, produtosComPrevia, produtosParaPrevia } from "./previa.js";
+import { arteParaPrevia, jaPedida, MARCADOR_PREVIA, MARCADOR_PREVIA_FALHOU, pedirPreviaNoFimDoTurno, produtosComPrevia, produtosParaPrevia } from "./previa.js";
 import { prometeBuscar, prometePrevia } from "./promessas.js";
 import { previaAjusteLigada } from "../tools/ajustarPrevia.js";
+import { podeVerOutroProduto } from "../tools/previaOutroProduto.js";
 import { AVISO_ESTIMATIVA } from "../tools/prepararOrcamento.js";
 import {
   MENSAGEM_CANCELAMENTO,
@@ -87,7 +89,11 @@ const COBRANCA_DE_OPCOES =
   "[aviso do sistema, não do cliente] Sua resposta escreveu produtos de memória, e esse texto não vai ao cliente: nome, cores, foto e preço só saem pelos cartões das ferramentas. Se ele pediu produtos, chame buscar_produtos agora (ou detalhar_produto, se é um que já foi mostrado). Se não pediu, responda à última mensagem dele sem listar produto.";
 /** Ajuste de prévia prometido sem ferramenta (SP-25 de 03/12). Só cita ajustar_previa quando ela existe para o modelo. */
 const cobrancaDePrevia = (podeVerOutraCor: boolean) =>
-  `[aviso do sistema, não do cliente] Sua resposta diz que ajustou ou que vai enviar a prévia, mas nenhuma ferramenta foi chamada: nenhuma prévia nova vai sair. Se o cliente pediu mudança na prévia, chame ${previaAjusteLigada() ? "ajustar_previa" : "encaminhar_design com motivo ajuste_de_arte"} agora${podeVerOutraCor ? " (previa_outras_cores, se ele quer ver o produto em outra cor)" : ""}. Se não pediu, responda sem dizer que ajustou nem que vai enviar prévia.`;
+  `[aviso do sistema, não do cliente] Sua resposta diz que ajustou ou que vai enviar a prévia, mas nenhuma ferramenta foi chamada: nenhuma prévia nova vai sair. Se o cliente pediu mudança na prévia, chame ${previaAjusteLigada() ? "ajustar_previa" : "encaminhar_design com motivo ajuste_de_arte"} agora${podeVerOutraCor ? " (previa_outras_cores, se ele quer ver o produto em outra cor)" : ""}; se quer ver a logo em outro produto, chame previa_outro_produto. Se não pediu, responda sem dizer que ajustou nem que vai enviar prévia.`;
+/** "Preciso encaminhar a prévia para a equipe de design" seguido de "Vou montar uma prévia": o cliente não sabe quem faz (23/12). */
+const PASSA_AO_DESIGN = /[^.!?\n]*\b(?:encaminh|envi|pass|solicit)\w*[^.!?\n]*\b(?:mockup|equipe de design|designers?)\b[^.!?\n]*[.!?]?/gi;
+const semPassarAoDesign = (texto: string) => texto.replace(PASSA_AO_DESIGN, "").replace(/\n{3,}/g, "\n\n").trim();
+const PREVIA_NAO_SAIU = "Não consegui montar essa prévia agora. Quer que eu passe o pedido para a nossa equipe de design?";
 const MENSAGEM_AJUSTE_AO_DESIGN = "Vou passar seu pedido de ajuste para a equipe de design, que vai te chamar por aqui.";
 
 /**
@@ -96,9 +102,7 @@ const MENSAGEM_AJUSTE_AO_DESIGN = "Vou passar seu pedido de ajuste para a equipe
  */
 function previaEmProducao(state: ConversationState): boolean {
   const arte = arteParaPrevia(state);
-  const cor = (c?: string) => (c ?? "").trim().toLowerCase();
-  const jaPedida = (id: string, c?: string) => state.previas?.some((p) => p.arteRef === arte?.arteRef && p.produtoId === id && cor(p.cor) === cor(c));
-  if (arte && produtosParaPrevia(state).some((p) => !jaPedida(p.id, p.cor))) return true;
+  if (arte && produtosParaPrevia(state).some((p) => !jaPedida(state, arte.arteRef, p.id, p.cor))) return true;
   const pedidas = (state.previas ?? []).reduce((n, p) => n + p.pedidas, 0);
   const concluidas = mensagensDoPedido(state).filter(
     (m) => m.role === "assistant" && (m.content.startsWith(MARCADOR_PREVIA) || m.content.startsWith(MARCADOR_PREVIA_FALHOU))
@@ -231,7 +235,7 @@ export function momentoDaConversa(historico: Mensagem[]): "inicio" | "retorno" |
 }
 
 const LINHA_PREVIA =
-  "Se o cliente pedir mudança na prévia que recebeu (logo maior, outra posição, um detalhe do produto), chame ajustar_previa com uma mudança por item. Para ver o produto em outra cor, chame previa_outras_cores. Troca de produto não é ajuste.";
+  "Se o cliente pedir mudança na prévia que recebeu (logo maior, outra posição, um detalhe do produto), chame ajustar_previa com uma mudança por item. Para ver o produto em outra cor, chame previa_outras_cores. Para ver a logo em outro produto ou modelo, chame previa_outro_produto: não é ajuste nem caso de transferir.";
 
 function loadSystemPrompt(state: ConversationState, pedidosDoCliente: PedidoDoCliente[] | null = null): string {
   const template = readFileSync(join(__dir, "prompt/system.md"), "utf-8");
@@ -244,9 +248,11 @@ function loadSystemPrompt(state: ConversationState, pedidosDoCliente: PedidoDoCl
     memoria: state.memoria?.fatos ?? [],
     necessidade: state.necessidade,
     artes_registradas: state.artes.length,
-    produtos_discutidos: state.produtosDiscutidos,
+    produtos_discutidos: state.produtosDiscutidos.map((id) => ({ id, nome: state.nomesProdutos?.[id] })),
     ultimas_opcoes_apresentadas: state.ultimasOpcoes?.map((o, i) => ({ posicao: i + 1, ...o })),
     produtos_detalhados: state.produtosDetalhados,
+    // A busca seguinte apaga a lista: sem isto "o guarda-chuva mesmo" virou outro guarda-chuva (fumaça de 24/12)
+    previas_ja_pedidas: state.previas?.map((p) => ({ produto_id: p.produtoId, nome: p.produtoNome, cor: p.cor, subproduto_id: p.subprodutoId })),
     // Resultados de ferramenta não passam para o turno seguinte: sem isto a confirmação não acha a estimativa.
     estimativa_aguardando_confirmacao: state.fichaPedido?.resumo,
     // Memória: o cliente que volta depois do orçamento não é tratado como conversa nova.
@@ -262,6 +268,8 @@ function loadSystemPrompt(state: ConversationState, pedidosDoCliente: PedidoDoCl
   return template
     .replace(/\{\{ASSISTANT_NAME\}\}/g, config.assistantName)
     .replace(/\{\{STORE_NAME\}\}/g, config.storeName)
+    .replace(/\{\{SITE\}\}/g, config.siteUrl)
+    .replace(/\{\{CATEGORIAS\}\}/g, CATEGORIAS_PRINCIPAIS)
     .replace("{{LINHA_PREVIA}}", previaAjusteLigada() ? ` ${LINHA_PREVIA}` : "")
     // Função, não string: o replace com string interpretaria $' $& $` vindos do texto do cliente
     .replace("{{ESTADO}}", () => JSON.stringify(stateForPrompt, null, 2));
@@ -351,6 +359,22 @@ function itemDePedidoAnterior(state: ConversationState, itens: { subproduto_id: 
   return itens.some((i) => deAntes.has(i.subproduto_id) && !mostrados.has(i.subproduto_id) && !mostrados.has(state.subprodutoParaProduto[i.subproduto_id]));
 }
 
+/**
+ * O cliente viu a logo em alguns produtos, e o item é outro, que não está na lista atual nem foi detalhado antes deste
+ * turno: o modelo tirou o código de uma lista antiga (fumaça de 24/12).
+ */
+function itemForaDasPrevias(state: ConversationState, itens: { subproduto_id: string }[], detalhadosAntes: string[]): boolean {
+  if (!state.previas?.length) return false;
+  const produtoDe = (id: string) => state.subprodutoParaProduto[id] ?? id;
+  const conhecidos = new Set([
+    ...detalhadosAntes,
+    ...state.previas.map((p) => p.produtoId),
+    ...(state.ultimasOpcoes ?? []).map((o) => o.id),
+    ...(state.fichaPedido?.resumo.itens ?? []).map((i) => produtoDe(i.subproduto_id)),
+  ]);
+  return itens.some((i) => !conhecidos.has(produtoDe(i.subproduto_id)));
+}
+
 /** PF/PJ tem de ter sinal numa mensagem do cliente (ou já estar guardado): o modelo registrava o tipo sem ele dizer (02/12). */
 function tipoDoCliente(state: ConversationState, tipo: "PF" | "PJ"): boolean {
   return state.cliente.tipo === tipo || state.historico.some((m) => m.role === "user" && tipoDito(m.content) === tipo);
@@ -422,10 +446,11 @@ export async function runTurn(
   if (indisponivel) logger.log({ type: "crm_score_indisponivel" });
   const systemPrompt = loadSystemPrompt(state, pedidosDoCliente);
 
-  // ajustar_previa só com PREVIA_AJUSTE=1, até o A/B (spec da prévia, D8); previa_outras_cores só com prévia do pedido atual
+  // ajustar_previa só com PREVIA_AJUSTE=1, até o A/B (spec da prévia, D8); previa_outras_cores só com prévia do pedido atual;
+  // previa_outro_produto só com a logo já recebida
   const podeVerOutraCor = produtosComPrevia(state).length > 0;
   const llmTools = tools
-    .filter((t) => (t.name !== "ajustar_previa" || previaAjusteLigada()) && (t.name !== "previa_outras_cores" || podeVerOutraCor))
+    .filter((t) => (t.name !== "ajustar_previa" || previaAjusteLigada()) && (t.name !== "previa_outras_cores" || podeVerOutraCor) && (t.name !== "previa_outro_produto" || podeVerOutroProduto(state)))
     .map((t) => ({
       name: t.name,
       description: t.description,
@@ -440,6 +465,8 @@ export async function runTurn(
   let transferencia: ResumoTransferencia | undefined;
   const lacunas: string[] = [];
   let cartoes: Cartao[] = [];
+  /** Da última busca com cartão: total, cor e link do texto fixo. */
+  let apresentacao: ApresentacaoDaBusca | undefined;
   /** Itens da base de conhecimento usados neste turno (auditoria da Fase 3). */
   const kbItens = new Set<string>();
   /** Motivo da última ferramenta que mandou transferir; vale mesmo se o modelo não obedecer. */
@@ -462,9 +489,12 @@ export async function runTurn(
   // Itens da estimativa já feita neste turno: outra estimativa no mesmo turno é escolha que só o cliente faz (SP-21 de 02/12)
   let itensEstimados: string | undefined;
   let escolhaRecusadaNoTurno = false;
+  const detalhadosAntes = (state.produtosDetalhados ?? []).map((d) => d.id);
+  let avisouForaDasPrevias = false;
   let estimativaNoTurno = false;
   let ajusteEncaminhado: string | undefined;
   let outrasCoresNoTurno = false;
+  let outroProdutoNoTurno = false;
   const resultado = (response: string | null): TurnResult => ({
     response,
     toolsCalled,
@@ -613,6 +643,19 @@ export async function runTurn(
               "Esse produto é de um pedido anterior e não foi mostrado neste pedido. Se o cliente pediu igual a um pedido anterior, chame detalhar_produto com o produto_id dele antes de estimar. Se não, busque o que ele pediu e deixe que ele escolha; se a busca falhar, siga as regras de falha.",
           };
           error = "produto_de_pedido_anterior";
+        } else if (
+          toolName === "preparar_orcamento" &&
+          !avisouForaDasPrevias &&
+          itemForaDasPrevias(state, (entrada.data as { itens: { subproduto_id: string }[] }).itens, detalhadosAntes)
+        ) {
+          avisouForaDasPrevias = true;
+          output = {
+            erro: "produto_diferente_da_previa",
+            previas_ja_pedidas: state.previas?.map((p) => ({ nome: p.produtoNome, cor: p.cor, subproduto_id: p.subprodutoId, produto_id: p.produtoId })),
+            instrucao_ao_agente:
+              "O cliente viu a prévia de outros produtos, não deste. Se ele fala de um de previas_ja_pedidas, chame preparar_orcamento com o subproduto_id dele (sem subproduto_id, chame detalhar_produto antes). Se ele quer mesmo este, chame preparar_orcamento de novo igual. Na dúvida, pergunte qual dos dois.",
+          };
+          error = "produto_diferente_da_previa";
         } else if (toolName === "preparar_orcamento" && !nomeDoCliente(state, (entrada.data as { nome: string }).nome)) {
           output = {
             erro: "nome_nao_informado",
@@ -670,6 +713,7 @@ export async function runTurn(
           if (o?.status === "encaminhado" && typeof o.mensagem === "string") ajusteEncaminhado = o.mensagem;
         }
         if (toolName === "previa_outras_cores" && (output as { status?: unknown } | null)?.status === "previas_pedidas") outrasCoresNoTurno = true;
+        if (toolName === "previa_outro_produto" && (output as { status?: unknown } | null)?.status === "previas_pedidas") outroProdutoNoTurno = true;
         if (["ajuste_pedido", "encaminhado", "previas_pedidas"].includes(String((output as { status?: unknown } | null)?.status))) previaTratada = true;
 
         // Contagem centralizada de falhas de infraestrutura. Antes cada tool
@@ -719,6 +763,7 @@ export async function runTurn(
         const daFerramenta = (output as { cartoes?: Cartao[] } | null)?.cartoes;
         let paraOModelo = output;
         if (Array.isArray(daFerramenta)) {
+          if (toolName === "buscar_produtos") apresentacao = (output as { apresentacao?: ApresentacaoDaBusca }).apresentacao;
           // Busca nova troca a vitrine do turno; detalhe acrescenta ou substitui o cartão do mesmo produto.
           cartoes =
             toolName === "buscar_produtos"
@@ -727,6 +772,7 @@ export async function runTurn(
           // Com a legenda à vista, o modelo a copiava no texto (eval 35): ele só fica sabendo que os cartões saíram.
           const {
             cartoes: _enviados,
+            apresentacao: _doTextoFixo,
             produtos,
             subprodutos_ativos,
             preco_para_quantidade_a_partir_de: _aPartirDe,
@@ -934,7 +980,7 @@ export async function runTurn(
         const ausente = modeloQueNaoTemos(text, doCliente, cartoes);
         const naoTemos = ausente && !(await catalogoTemModelo(ausente)) ? ausente : undefined;
         if (naoTemos) logger.log({ type: "state_change", change: "modelo_que_nao_temos" });
-        text = textoDosCartoes(cartoes.length, saudacao, naoTemos);
+        text = textoDosCartoes(cartoes.length, saudacao, naoTemos, apresentacao);
         logger.log({ type: "state_change", change: "texto_fixo_com_cartao" });
       } else if (!transferred && !comResumo) {
         const limpo = semRepetirCartoes(text);
@@ -972,7 +1018,9 @@ export async function runTurn(
         const frase = await pedirPreviaNoFimDoTurno(state, client, logger);
         opcoes.signal?.throwIfAborted();
         // Pedidas as outras cores, o modelo descrevia prévias que ainda não existiam (teste ao vivo de 03/12): vale só a frase
-        if (frase) text = outrasCoresNoTurno ? frase : [text, frase].filter(Boolean).join("\n\n");
+        if (frase) text = outrasCoresNoTurno || outroProdutoNoTurno ? frase : [semPassarAoDesign(text), frase].filter(Boolean).join("\n\n");
+        // CRM fora, limite do dia ou produto sem foto: o texto do modelo já contava com a prévia
+        else if (outroProdutoNoTurno) text = PREVIA_NAO_SAIU;
       }
 
       logger.log({
