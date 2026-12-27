@@ -3,7 +3,7 @@ import { runTurn } from "../src/agent/runTurn.js";
 import { createInitialState } from "../src/agent/state.js";
 import { MockBrindeMeClient } from "../src/integrations/brindeme/mockClient.js";
 import { Logger } from "../src/logging/logger.js";
-import { setOccasionTagStore, setProductIndexStore } from "../src/tools/buscarProdutos.js";
+import { buscarProdutosHandler, setOccasionTagStore, setProductIndexStore } from "../src/tools/buscarProdutos.js";
 import { modeloQueNaoTemos, palavrasDoModelo, textoDosCartoes } from "../src/tools/cartao.js";
 import { usarIndiceDoMock } from "./helpers/catalogo.js";
 import { ScriptedLLM, endTurn, toolUse } from "./helpers/llmRoteirizado.js";
@@ -69,6 +69,16 @@ describe("no turno", () => {
     const llm = new ScriptedLLM([toolUse("buscar_produtos", { consulta, quantidade: 40 }), endTurn(resposta)]);
     return runTurn(cliente, state, llm, new MockBrindeMeClient(), new Logger(state.conversaId));
   };
+
+  it.each([
+    ["camisa polo", "camisa", true],
+    ["camisa dry fit", "camisa", false],
+  ])("busca por %s: aviso_modelo só quando o catálogo não tem", async (consulta, tipo_produto, avisa) => {
+    await usarIndiceDoMock();
+    const r = await buscarProdutosHandler({ consulta, tipo_produto, quantidade: 40 }, createInitialState("5583999990000"), new MockBrindeMeClient());
+    expect(r).toMatchObject({ resultado: "produtos_encontrados" });
+    expect("aviso_modelo" in (r as object)).toBe(avisa);
+  });
 
   it("40 camisas polo: o cliente lê que não temos polo, junto do cartão da Dry Fit", async () => {
     const r = await turno("quero 40 camisas polo", "camisa dry fit", "Não encontramos camisa polo, mas há esta. O cartão foi enviado.");

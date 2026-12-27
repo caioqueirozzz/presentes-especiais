@@ -418,7 +418,7 @@ export async function buscarProdutosHandler(
   input: BuscarProdutosInput,
   state: ConversationState,
   client: BrindeMeClient
-) {
+): Promise<unknown> {
   // Orçamento já com a equipe e o modelo busca de novo: é outro pedido, mesmo sem iniciar_novo_pedido (SP-23 de 03/12,
   // a prévia saía no produto do pedido anterior)
   if (state.orcamentoEnviado) await iniciarNovoPedidoHandler({}, state, client);
@@ -479,10 +479,18 @@ export async function buscarProdutosHandler(
       : undefined;
   }
 
-  const saida = formatar(recomendacao, input, state, corAusente);
-  if (ignorada === undefined) return saida;
+  const saida = formatar(recomendacao, input, state, corAusente) as object;
+  // A frase fixa dos cartões só diz "não temos X" se a IA disser (modeloQueNaoTemos): sem o aviso, ela calava a ausência (eval 62)
+  const avisoModelo =
+    recomendacao.tipo === "encontrados" && input.tipo_produto && !(await catalogoTemModelo(input.consulta))
+      ? {
+          aviso_modelo: `Nenhum produto do catálogo tem tudo o que há em "${input.consulta}". Se o cliente pediu um modelo específico (ex.: camisa polo) e nenhum destes é esse modelo, comece a resposta por "Não temos <modelo>", com as palavras dele. Uso, ocasião e logo não são modelo: aí não diga nada.`,
+        }
+      : {};
+  if (ignorada === undefined) return { ...saida, ...avisoModelo };
   return {
-    ...(saida as object),
+    ...saida,
+    ...avisoModelo,
     quantidade_ignorada: ignorada,
     instrucao_quantidade: `O cliente não disse ${ignorada} unidades: a busca rodou sem quantidade. Pergunte quantas unidades ele precisa.`,
   };
