@@ -1,5 +1,5 @@
 /**
- * Rótulo de TIPO do produto, pelo modelo de LLM_MODEL_ROTULO (vazio = `gpt-4o-mini`, spec §3.1).
+ * Rótulo de TIPO do produto, pelo modelo de LLM_MODEL_ROTULO (vazio = `gpt-5.6-luna`).
  *
  * Uma chamada curta por produto, com nome, categorias e os primeiros ~300
  * caracteres da descrição. O prompt leva ~15 exemplos e a lista de tipos já
@@ -14,8 +14,8 @@ import { canonizarTipo } from "../catalogo/tipos.js";
 import { config } from "../config.js";
 import { aceitaRaciocinio } from "./index.js";
 
-/** Quando LLM_MODEL_ROTULO está vazia: o modelo com que o catálogo foi rotulado. */
-export const MODELO_ROTULO_PADRAO = "gpt-4o-mini";
+/** Quando LLM_MODEL_ROTULO está vazia. O catálogo até 27/12/2026 foi rotulado com o gpt-4o-mini, que sai da API em 14/01/2027. */
+export const MODELO_ROTULO_PADRAO = "gpt-5.6-luna";
 /** Id de modelo da OpenAI: gpt-4o-mini, gpt-6-luna, ft:gpt-4o-mini:org::abc. */
 const ID_DE_MODELO = /^[A-Za-z0-9][A-Za-z0-9._:-]*$/;
 

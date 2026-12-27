@@ -86,7 +86,7 @@ export function verificarAmbiente(
   else if (rotulo && rotulo !== MODELO_ROTULO_PADRAO) {
     aviso(
       "LLM_MODEL_ROTULO",
-      `${rotulo}: o catálogo foi rotulado com ${MODELO_ROTULO_PADRAO} e só os produtos novos sairão com este modelo; compare a busca antes de trocar`
+      `${rotulo}: o padrão é ${MODELO_ROTULO_PADRAO} e só os produtos novos sairão com este modelo; compare a busca antes de trocar`
     );
   }
 

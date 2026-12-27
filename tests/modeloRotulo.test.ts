@@ -29,9 +29,9 @@ describe("LLM_MODEL_ROTULO", () => {
     config.llmModelRotulo = original;
   });
 
-  it("vazia vale o gpt-4o-mini; preenchida vale o valor, sem espaços nas pontas", () => {
+  it("vazia vale o gpt-5.6-luna; preenchida vale o valor, sem espaços nas pontas", () => {
     expect(modeloRotulo("")).toBe(MODELO_ROTULO_PADRAO);
-    expect(modeloRotulo(undefined)).toBe("gpt-4o-mini");
+    expect(modeloRotulo(undefined)).toBe("gpt-5.6-luna");
     expect(modeloRotulo(" gpt-6-luna ")).toBe("gpt-6-luna");
     expect(modeloRotulo("ft:gpt-4o-mini:loja::abc123")).toBe("ft:gpt-4o-mini:loja::abc123");
   });
@@ -92,7 +92,7 @@ describe("verificar:env com LLM_MODEL_ROTULO", () => {
 
   it("vazia ou igual ao padrão: nada a dizer", () => {
     expect(doRotulo(ENV)).toEqual([]);
-    expect(doRotulo({ ...ENV, LLM_MODEL_ROTULO: "gpt-4o-mini" })).toEqual([]);
+    expect(doRotulo({ ...ENV, LLM_MODEL_ROTULO: "gpt-5.6-luna" })).toEqual([]);
   });
 
   it("inválida é ERRO (barra a partida)", () => {
