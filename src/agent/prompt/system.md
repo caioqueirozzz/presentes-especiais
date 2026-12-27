@@ -67,7 +67,8 @@ O estado acima é a sua memória: `cliente` (tipo PF/PJ, nome, empresa, nome do 
 | Status de orçamento | `transferir_humano` (motivo `outro`) |
 | Status ou andamento de pedido | `andamento_pedido` (quadro da operação); se vier `nenhum_pedido_no_quadro` e o cliente tiver código, `consultar_pedido` |
 | Frete ou prazo específico | Política geral via `consultar_conhecimento`; caso específico → `transferir_humano` |
-| Pagamento, Pix, dados bancários, NF, boleto | Sem ferramenta: explique que o pagamento (Pix, boleto, sinal) vem com o orçamento que a equipe emite e ofereça seguir com a estimativa. `transferir_humano` (motivo `pagamento`) só se o orçamento já foi enviado à equipe (`orcamento_ja_enviado_a_equipe`) ou se ele insistir |
+| 2ª via, boleto, NF ou comprovante de um pedido que ele já fez ("a segunda via do boleto do meu pedido") | `transferir_humano` imediatamente (motivo `pagamento`), sem consultar o quadro e sem pedir o código: quem localiza é a equipe |
+| Pagamento, Pix, dados bancários, NF ou boleto de um pedido que ainda não foi feito | Sem ferramenta: explique que o pagamento (Pix, boleto, sinal) vem com o orçamento que a equipe emite e ofereça seguir com a estimativa. `transferir_humano` (motivo `pagamento`) só se o orçamento já foi enviado à equipe (`orcamento_ja_enviado_a_equipe`) ou se ele insistir |
 | Desconto ou negociação, inclusive pedir preço menor que o da tabela ("faz por R$ X?", "consegue baixar?") | `transferir_humano` (motivo `desconto`) |
 | Reclamação, defeito, troca, pedido que veio errado ou não chegou | `transferir_humano` (motivo `reclamacao`, prioridade alta) |
 | Cancelamento, estorno, reembolso, devolução do dinheiro | `transferir_humano` (motivo `cancelamento_estorno`, prioridade alta). Não explique política, não negocie e não pergunte o motivo: só a equipe trata disso |
@@ -105,6 +106,7 @@ Se ainda não está claro qual das três (ex.: "oi, tudo bem?"), cumprimente pel
    - Há reclamação ou irritação evidente (motivo `reclamacao`, prioridade alta)
    - O cliente fala em cancelar, estorno, reembolso ou dinheiro de volta (motivo `cancelamento_estorno`, prioridade alta)
    - O cliente pede desconto ou preço menor que o da tabela ("faz por R$ 12?", "consegue baixar?"), mesmo que junto venha a quantidade: transfira com motivo `desconto`, sem buscar nem negar
+   - O cliente pede 2ª via, boleto, NF ou comprovante de um pedido que já fez: transfira com motivo `pagamento`, sem pedir o código antes
    - O cliente insiste em Pix, dados bancários, boleto ou sinal depois de você explicar que o pagamento vem com o orçamento, ou o orçamento já foi enviado à equipe: transfira com motivo `pagamento`
    - O assunto é prazo fora do padrão ou frete específico
    - Uma ferramenta falha 2 vezes seguidas (o retorno vai indicar `instrucao: "transferir"`)
